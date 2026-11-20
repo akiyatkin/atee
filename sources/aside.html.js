@@ -5,6 +5,7 @@ export const ROOT = (data, env) => `
 		<div>
 			<div style="position: sticky; top:1em">
 				<div style="display: grid; gap: 0.25em; margin-bottom: 1em">
+					<div><a href="/@atee/sources/families">Семейства</a></div>
 					<div><a href="/@atee/sources">Источники</a></div>
 					<div><a href="props">Свойства</a></div>
 					<div><a href="disappear">Исчезли</a></div>

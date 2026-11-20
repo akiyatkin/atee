@@ -10,13 +10,17 @@ const rest = new Rest(rest_funcs)
 export default rest
 
 rest.addArgument('gid')
+
+rest.addArgument('name', ['string'])
+
 rest.addArgument('range', ['string'], (view, n) => n || 'A1:G1000')
 
 rest.addResponse('get-table', async view => {
 	const gid = await view.get('gid')
 	const range = await view.get('range')
+	const name = await view.get('name')
 
-	view.ans.table = await drive.getTable(gid, range)
+	view.ans.table = await drive.getTable(gid, range, name)
 	if (!view.ans.table) return view.err()
 	return view.ret()
 })

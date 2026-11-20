@@ -15,6 +15,7 @@
 	"global":{
 		"source:SOURCE":["recalc"],
 		"main:ROOT":["recalc"],
+		"families:ROOT":["recalc"],
 		
 		"sheet:ROOT":["recalc"],
 		"rows:ROOT":["recalc"],
@@ -55,6 +56,7 @@
 	},
 	"jsontpl":{
 		"main:ROOT":"/-sources/main?query=${env.bread.get.query ?? ''}",
+		"families:ROOT":"/-sources/main?query=${env.bread.get.query ?? ''}",
 		"props:TABLE":"/-sources/props?query=${env.bread.get.query ?? ''}",
 		"rows:ROOT":"/-sources/rows?query=${env.bread.get.query ?? ''}&count=${env.bread.get.count ?? ''}",
 		"sheet:ROOT":"/-sources/sheet?source_id=${env.bread.get.source_id ?? ''}",
@@ -84,6 +86,7 @@
 		"index":"/-controller/index-board.html.js",
 		"aside":"/-sources/aside.html.js",
 		"main":"/-sources/main.html.js",
+		"families":"/-sources/families.html.js",
 		"sheet":"/-sources/sheet.html.js",
 		"disappear":"/-sources/disappear.html.js",
 		"source":"/-sources/source.html.js",
@@ -102,6 +105,14 @@
 		}
 	},
 	"childs":{
+		"families":{
+			"head":{"title":"Связки источников"},
+			"layout":{
+				"index:ROOT":{
+					"MAIN":"families:ROOT"
+				}
+			}
+		},
 		"memory":{
 			"head":{"title":"Оперативная память"},
 			"layout":{
