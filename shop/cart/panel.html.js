@@ -505,7 +505,7 @@ tpl.showSubmit = (data, env) => `
 	<input type="hidden" name="term" value="">
 	<input type="hidden" name="referrer_host" value="">
 	<div style="max-width: 500px;">
-		${tpl.checkbox('terms','<span style="display: block; font-size: 12px; line-height: 14px">Я даю согласие на обработку моих персональных данных, в соответствии с Федеральным законом от 27.07.2006 года №152-ФЗ «О персональных данных», на усфловиях и для целей, определенных в <a href="/terms">Согласии</a> на обработку персональных данных.</span>', true)}
+		${tpl.checkbox('terms','<span style="display: block; font-size: 12px; line-height: 14px">Я даю согласие на обработку моих персональных данных, в соответствии с Федеральным законом от 27.07.2006 года №152-ФЗ «О персональных данных», на условиях и для целей, определенных в <a href="/terms">Согласии</a> на обработку персональных данных.</span>', true)}
 	</div>
 	<div class="formfield submit">
 		<div style="display:flex; justify-content: space-between; align-items: center;">
