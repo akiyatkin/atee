@@ -85,7 +85,7 @@ cont.FORM = (data, env) => `
 			<label for="${env.sid}text">Сообщение</label>
 		</div>
 		<div style="max-width: 500px;">
-			${cont.checkbox('terms','<span style="display: block; font-size: 12px; line-height: 14px">Я даю согласие на обработку моих персональных данных, в соответствии с Федеральным законом от 27.07.2006 года №152-ФЗ «О персональных данных», на условиях и для целей, определенных в <a href="/terms">Согласии</a> на обработку персональных данных.</span>', true)}
+			${cont.checkbox('terms','<span style="display: block; font-size: 12px; line-height: 14px">Я даю <a href="/terms">согласие</a> на обработку моих персональных данных в соответствии с <a href="/policy">политикой</a> в отношении обработки персональных данных.</span>', false)}
 		</div>
 		<p align="right">
 			<button type="submit">Отправить</button>
