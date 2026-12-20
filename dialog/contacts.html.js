@@ -2,7 +2,7 @@ const cont = {}
 export default cont
 
 cont.css = ['/-float-label/style.css']
-cont.CALLBACK = (data, env) => `
+cont.CALLBACK = (data, env) => /*html*/`
 	<div style="max-width:500px">
 		<h1>Заказать звонок</h1>
 		<p>
@@ -18,6 +18,9 @@ cont.CALLBACK = (data, env) => `
 				<input required id="contacts_phone" name="phone" type="tel" placeholder="Телефон">
 				<label for="contacts_phone">Телефон</label>
 			</div>
+			<div style="max-width: 500px;">
+				${cont.checkbox('terms','<span style="display: block; font-size: 12px; line-height: 14px">Я даю <a href="/terms">согласие</a> на обработку моих персональных данных в соответствии с <a href="/policy">политикой</a> в отношении обработки персональных данных.</span>', false)}
+			</div>
 			<p align="right">
 				<button type="submit">Жду звонка!</button>
 			</p>
@@ -25,7 +28,7 @@ cont.CALLBACK = (data, env) => `
 		<script>
 			(async form => {
 				import("/-form/Autosave.js").then(r => r.default.init(form))
-			
+
 				if (form.closest('dialog')) {
 					const reachGoal = goal => {
 						console.log('Goal.reach ' + goal)
@@ -45,8 +48,8 @@ cont.CALLBACK = (data, env) => `
 `
 cont.checkbox = (name, title, checked) => `
 	<div style="align-items: flex-start; display: grid; grid-template-columns: max-content 1fr;">
-		<input ${checked ? 'checked' : ''} required style="margin-right: 10px; transform: scale(1.4); transform-origin: left center" 
-		type="checkbox" id="contacts_${name}" name="${name}"> 
+		<input ${checked ? 'checked' : ''} required style="margin-right: 10px; transform: scale(1.4); transform-origin: left center"
+		type="checkbox" id="contacts_${name}" name="${name}">
 		<label for="contacts_${name}">${title}</label>
 	</div>
 `
@@ -54,8 +57,8 @@ cont.FORM = (data, env) => `
 	<form action="/-dialog/set-contacts" data-goal="contacts">
 		<style>
 			${env.scope} .grid {
-				display: grid; 
-				grid-template-columns: 1fr 1fr; 
+				display: grid;
+				grid-template-columns: 1fr 1fr;
 				column-gap: 1rem;
 			}
 			${env.scope} .float-label {
@@ -119,7 +122,7 @@ cont.CONTACTS = (data, env) => `
 		<p>
 			Менеджер ответит на указанные контакты в&nbsp;рабочее&nbsp;время.
 		</p>
-		
+
 		${cont.FORM(data, env)}
 	</div>
 `
