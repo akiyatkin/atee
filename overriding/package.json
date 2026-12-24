@@ -1,5 +1,6 @@
 {
-	"name": "@atee/overriding",  
+	"name": "@atee/overriding",
+	"version": "0.3.0",
 	"type": "module",
 	"dependencies":{
 		"file-icon-vectors": "^1"

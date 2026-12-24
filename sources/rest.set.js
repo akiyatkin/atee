@@ -453,59 +453,9 @@ rest.addAction('set-known', ['admin','checkrecalc'], async view => {
 
 	return view.ret()
 })
-const loadSources = async (db, visitor, list, callback) => {
-	const mylist = list.filter(callback)
-	const res = []
-	for (const source of mylist) {
-		const end = await Sources.load(db, source, visitor)
-		//if (end) await end()
-	}
-}
-const loadSourcesAll = async (db, visitor) => {
-	const list = await Sources.getSources(db)
-	/*
-		1 независимые данные
-		2 независимый прайс
-		3 зависимые данные
-		4 зависимый прайс
-	*/
-	// await loadSources(db, visitor, list, source => source.master)
-	// await loadSources(db, visitor, list, source => !source.master)
-	await loadSources(db, visitor, list, source => true)
-}
 const checkSourcesAll = async (db, visitor) => {
 	const list = await Sources.getSources(db)
-	/*
-		1 независимые данные
-		2 независимый прайс
-		3 зависимые данные
-		4 зависимый прайс
-	*/
-	// await checkSources(db, visitor, list, source => source.master)
-	// await checkSources(db, visitor, list, source => !source.master)
-	await checkSources(db, visitor, list, source => true)
-}
-const checkSources = async (db, visitor, list, callback) => {
-	const proms1 = list.filter(callback).map(source => Sources.check(db, source, visitor))
-	await Promise.all(proms1)
-}
-const renovateSourcesAll = async (db, visitor) => {
-	const list = await Sources.getSources(db)
-	// await renovateSources(db, visitor, list, source => source.master)
-	// await renovateSources(db, visitor, list, source => !source.master)
-	await renovateSources(db, visitor, list, source => true)
-	
-}
-const renovateSources = async (db, visitor, list, callback) => {
-	const proms1 = list.filter(callback).map(source => {
-		if (!source.represent_source) return
-		return Sources.renovate(db, source, visitor)
-	})
-	await Promise.all(proms1)
-	// for await (const end of proms1) {
-	// 	if (!end) continue
-	// 	await end()
-	// }
+	await Promise.all(list.map(source => Sources.check(db, source, visitor)))
 }
 rest.addAction('set-sources-check', ['admin','checkrecalc'], async view => { //setaccess нужен, только после индексации
 	const db = await view.get('db')
@@ -518,57 +468,20 @@ rest.addAction('set-sources-check', ['admin','checkrecalc'], async view => { //s
 	// }, true)
 	return view.ret()
 })
-rest.addAction('set-sources-renovate', ['checkrecalc'], async view => { //Нет admin может любой выполнить | go=/shop/group/catalog
-	const db = await view.get('db')
-	const go = await view.get('go')
-
-	const promise = Recalc.recalc(async (db) => {
-		await renovateSourcesAll(db, view.visitor)
-		await Sources.recalcAllChanges(db)
-	}, !go)
-	
-	if (!go) return view.ret()
-
-	console.time('set-sources-renovate')
-	
-	await promise
-	await Recalc.publicate(db)
-
-	console.timeEnd('set-sources-renovate')
-	view.headers.Location = encodeURI(go)
-	return view.ret('', 301)
-})
-rest.addAction('set-sources-load', ['checkrecalc'], async view => { //Нет admin может любой выполнить
-	const db = await view.get('db')
-	
-	const promise = Recalc.recalc(async (db) => {
-		await loadSourcesAll(db, view.visitor)
-		await Consciousness.recalcEntitiesPropId(db)
-		await Consciousness.recalcMulti(db)
-		await Consciousness.recalcTexts(db)
-		await Consciousness.recalcKeyIndex(db)		
-		await Consciousness.insertItems(db)
-
-		await Consciousness.recalcRepresentSheet(db)
-		await Consciousness.recalcRepresentCol(db)
-		await Consciousness.recalcMaster(db)
-		
-		// return
-		// await Consciousness.recalcWinner(db)
-
-		// await Consciousness.recalcAppear(db)
-		// await Consciousness.recalcRowSearch(db)
-		// await Consciousness.recalcItemSearch(db)
-	}, true)
-	const go = await view.get('go')
-	if (!go) return view.ret()
-	
-	await promise
-	await Recalc.publicate(db)
-
-	view.headers.Location = encodeURI(go)
-	return view.ret('', 301)
-})
+for (const action of ['set-sources-renovate', 'set-sources-load']) {
+	rest.addAction(action, ['checkrecalc'], async view => {
+		const db = await view.get('db')
+		const go = await view.get('go')
+		const promise = Recalc.recalc(async db => {
+			await Sources.loadAll(db, view.visitor, action === 'set-sources-load')
+		}, true)
+		if (!go) return view.ret()
+		if (await promise === false) return view.err('Обработка прервана')
+		await Recalc.publicate(db)
+		view.headers.Location = encodeURI(go)
+		return view.ret('', 301)
+	})
+}
 rest.addAction('set-source-ordain', ['admin','checkrecalc'], async view => {
 	const next_id = await view.get('next_id')
 	const id = await view.get('id')
@@ -787,84 +700,18 @@ rest.addAction('set-reset-values', ['admin','checkrecalc'], async (view) => {
 	return view.ret('Данные очищены')
 })
 
-rest.addAction('set-source-renovate', ['admin','checkrecalc'], async view => {
-	const db = await view.get('db')
-	const source_id = await view.get('source_id#required')
-	const source = await Sources.getSource(db, source_id)
-	await Sources.check(db, source, view.visitor)
-	if (source.error) return view.ret('Для загрузки необходимо устранить ошибку')
-	if (!source.renovate) return view.ret('Актуализация запрещена')
-	if (!source.need) return view.ret(source.status)
-	
-	
-	Recalc.recalc(async (db) => {
-		await Sources.load(db, source, view.visitor)
-
-		await Consciousness.recalcEntitiesPropId(db)
-		await Consciousness.recalcMulti(db)
-		await Consciousness.recalcTexts(db)
-		await Consciousness.recalcKeyIndex(db)		
-		await Consciousness.insertItems(db)
-
-		await Consciousness.recalcRepresentSheet(db)
-		await Consciousness.recalcRepresentCol(db)
-		await Consciousness.recalcMaster(db)
-		
-		// return
-		// await Consciousness.recalcWinner(db)
-
-		// await Consciousness.recalcAppear(db)
-		// await Consciousness.recalcRowSearch(db)
-		// await Consciousness.recalcItemSearch(db)
-	}, true)
-	//return view.ret('Загрузка запущена!')
-	return view.ret()
-})
-
-rest.addAction('set-source-load', ['admin','checkrecalc'], async view => {
-	const db = await view.get('db')
-	const source_id = await view.get('source_id#required')
-	const source = await Sources.getSource(db, source_id)
-	if (source.date_start) return view.err('Загрузка уже запущена!')
-
-	if (!source.date_check) await Sources.check(db, source, view.visitor)
-	//if (source.error) return view.err('Для загрузки необходимо устранить ошибку')
-		
-
-	Recalc.recalc(async (db) => {
-		await Sources.load(db, source, view.visitor)
-		
-		const timer_recalc = Date.now()
-
-		await Consciousness.recalcEntitiesPropId_bySource(db, source_id) //0 19.38ms
-		await Consciousness.recalcMulti_bySource(db, source_id) //2 221.87ms
-		await Consciousness.recalcTexts_bySource(db, source_id) //69 968.40ms 	= 13 805.85ms
-		await Consciousness.recalcKeyIndex_bySource(db, source_id) //0 1.89ms		
-		await Consciousness.insertItems_bySource(db, source_id) //0 358.99ms		
-
-		await Consciousness.recalcRepresentSheet_bySource(db, source_id) //0 1.68ms
-		await Consciousness.recalcRepresentCol_bySource(db, source_id) //0 6.08ms		
-		
-		await Consciousness.recalcMaster_bySource(db, source_id) //0 224.85ms
-
-		// await Consciousness.recalcWinner_bySource(db, source_id) //40 946.25ms		
-		// await Consciousness.recalcAppear_bySource(db, source_id) //0 371.52ms		
-		// await Consciousness.recalcRowSearch_bySource(db, source_id)
-		// await Consciousness.recalcItemSearch_bySource(db, source_id)
-
-		source.duration_recalc = Date.now() - timer_recalc
-
-		source.duration_load = source.duration_insert + source.duration_rest + source.duration_recalc
-		await Sources.setSource(db, `
-			duration_recalc = :duration_recalc,
-			duration_load = :duration_load
-		`, source)
-	}, true)
-	
-	
-	//return view.ret('Загрузка запущена!')
-	return view.ret()	
-})
+for (const action of ['set-source-renovate', 'set-source-load']) {
+	rest.addAction(action, ['admin','checkrecalc'], async view => {
+		const db = await view.get('db')
+		const source = await Sources.getSource(db, await view.get('source_id#required'))
+		if (source.date_start) return view.err('Загрузка уже запущена!')
+		const force = action === 'set-source-load'
+		if (!force || !source.date_check) await Sources.check(db, source, view.visitor)
+		if (!force && !source.need) return view.ret(source.check_error || source.status)
+		Recalc.recalc(db => Sources.load(db, source, view.visitor), true)
+		return view.ret()
+	})
+}
 
 rest.addAction('set-comment', ['admin'], async view => {
 	const db = await view.get('db')

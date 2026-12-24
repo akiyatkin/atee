@@ -31,8 +31,8 @@ const Server = {
 			if (!~['GET','POST'].indexOf(request.method)) {
 				return error_before(501, 'Method ' + request.method + ' not implemented')
 			}
-			const usersearch = request.url.replace(/\/+/,'/').replace(/\/$/,'')//Дубли и слешей не ломают путь, но это плохо...
-			const route = await router(usersearch || '/')
+			const url = request.url.replace(/^\/{2,}/, '/')
+			const route = await router(url.includes('?') ? url : url.replace(/\/$/, '') || '/')
 
 			if (route.secure) return error_before(403, 'Forbidden')
 			// const {

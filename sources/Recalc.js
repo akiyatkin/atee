@@ -71,7 +71,7 @@ Recalc.publicate = async (db) => {
 Recalc.recalc = async (funchange, publicate_required) => {	
 	const db = await new Db().connect()
 	const dates = await Recalc.getDates(db)
-	Recalc.recalc.counter++
+	if (publicate_required) clearTimeout(Recalc.deferredPublicate.timer)
 	if (dates.date_recalc_finish)	{
 		if (publicate_required) {
 			await db.exec(`
@@ -94,17 +94,17 @@ Recalc.recalc = async (funchange, publicate_required) => {
 	}
 	
 	const d = new Date()
-	const promise = funchange ? funchange(db) : new Promise(resolve => resolve())
-	const timeout = new Promise(resolve => setTimeout(resolve, 1000))
+	Recalc.recalc.counter++
 	try {
-		await Promise.all([promise, timeout])
+		await Promise.all([funchange?.(db), new Promise(resolve => setTimeout(resolve, 1000))])
 	} catch (e) {
-		console.log(e)
+		// Ошибки отдельных книг уже обработаны. Общий сбой не должен запускать публикацию.
+		console.error(e)
+		return false
+	} finally {
+		Recalc.recalc.counter--
 	}
-	
-	console.log('Recalc.end', (new Date().getTime() - d))
-	
-	Recalc.recalc.counter--
+	console.log('Recalc.end', Date.now() - d)
 
 	if (!Recalc.recalc.counter)	await db.exec(`
 		INSERT INTO sources_settings (date_recalc_finish) VALUES (now())

@@ -1,6 +1,5 @@
 import Sources from "/-sources/Sources.js"
 import nicked from "@atee/nicked"
-import unique from "/-nicked/unique.js"
 import BulkInserter from "./BulkInserter.js"
 import BulkDeleter from "./BulkDeleter.js"
 
@@ -528,7 +527,50 @@ Consciousness.recalcRowsKeyId_bySource = async (db, source_id) => {
 	// `, {source_id})
 }
 
-Consciousness.setCellType = async (db, cell) => {
+// Один справочник на вызов. Первое вхождение задаёт написание нового значения.
+async function resolveValues(db, list) {
+	const entries = new Map()
+	const refs = list.map(cell => {
+		if (cell.type !== 'value' || !cell.text) return
+		const text = cell.text
+		let title = text.slice(-Sources.VALUE_LENGTH).trim()
+		let nick = nicked(text)
+		if (nick.length > Sources.VALUE_LENGTH) nick = nicked(nick.slice(-Sources.VALUE_LENGTH))
+		const pruning = !nick || title !== text
+		if (!entries.has(nick)) {
+			if (cell.lettercase === 'lower') title = title.toLowerCase()
+			if (cell.lettercase === 'upper') title = title.toUpperCase()
+			if (cell.lettercase === 'firstup') title = title.charAt(0).toUpperCase() + title.slice(1).toLowerCase()
+			entries.set(nick, {nick, title: nick ? title : ''})
+		}
+		return {entry: entries.get(nick), pruning}
+	})
+	const read = async batch => {
+		const [rows] = await db.pool.query(
+			'SELECT value_nick, value_id FROM sources_values WHERE value_nick IN (?)',
+			[batch.map(entry => entry.nick)]
+		)
+		for (const row of rows) entries.get(row.value_nick).id = row.value_id
+	}
+	const values = Array.from(entries.values())
+	const size = 500
+	for (let i = 0; i < values.length; i += size) {
+		const batch = values.slice(i, i + size)
+		await read(batch)
+		const missing = batch.filter(entry => entry.id == null)
+		if (!missing.length) continue
+		// Параллельная загрузка могла добавить тот же nick. Сохраняем исходное написание.
+		await db.pool.query(`
+			INSERT INTO sources_values (value_title, value_nick) VALUES ?
+			ON DUPLICATE KEY UPDATE value_id = value_id
+		`, [missing.map(entry => [entry.title, entry.nick])])
+		await read(missing)
+		if (missing.some(entry => entry.id == null)) throw new Error('Не получены идентификаторы значений')
+	}
+	return refs
+}
+
+Consciousness.setCellType = async (db, cell, resolved) => {
 	const type = cell.type
 	const multi = cell.multi
 	let pruning = 0
@@ -585,30 +627,9 @@ Consciousness.setCellType = async (db, cell) => {
 				pruning = true
 			}
 		} else if (type == 'value') {
-			
-			let value_title = text.slice(-Sources.VALUE_LENGTH).trim()
-			if (value_title != text) pruning = true
-			let value_nick = nicked(text)
-			if (value_nick.length > Sources.VALUE_LENGTH) value_nick = nicked(value_nick.slice(-Sources.VALUE_LENGTH))
-			
-
-			if (!value_nick) pruning = true
-			
-			value_id = await db.col(`select value_id from sources_values where value_nick = :value_nick`, {value_nick})
-			if (!value_id) {
-				if (cell.lettercase == 'lower') {
-					value_title = value_title.toLowerCase()
-				} else if (cell.lettercase == 'upper') {
-					value_title = value_title.toUpperCase()
-				} else if (cell.lettercase == 'firstup') {
-					value_title = value_title.charAt(0).toUpperCase() + value_title.slice(1).toLowerCase();
-				}
-				
-				value_id = await db.insertId(`
-					INSERT INTO sources_values (value_title, value_nick)
-					VALUES (:value_title, :value_nick)
-				`, {value_title: value_nick ? value_title : '', value_nick})			
-			}
+			const ref = resolved ?? (await resolveValues(db, [cell]))[0]
+			value_id = ref.entry.id
+			if (ref.pruning) pruning = true
 		}
 	}
 	return {...cell, value_id, number, date, pruning}
@@ -635,8 +656,9 @@ Consciousness.setListCellType = async (db, list) => {
 		100, 
 		true
 	)
-	for (const cell of list) {
-		const data = await Consciousness.setCellType(db, cell)
+	const refs = await resolveValues(db, list)
+	for (const [index, cell] of list.entries()) {
+		const data = await Consciousness.setCellType(db, cell, refs[index])
 		await sources_cells.insert([
 			data.source_id,
 			data.sheet_index,
@@ -917,7 +939,7 @@ Consciousness.recalcTexts_byProp = async (db, prop_id, oldprop) => {
 Consciousness.recalcTexts_bySource = async (db, source_id) => {
 	console.time('recalcTexts_bySource text')
 	await db.exec(`
-		UPDATE sources_cells ce, sources_cols co
+		UPDATE sources_cells ce STRAIGHT_JOIN sources_cols co
 			LEFT JOIN sources_props pr on (pr.prop_id = co.prop_id)
 		SET 
 			ce.value_id = null, 
@@ -957,7 +979,7 @@ Consciousness.recalcTexts_bySource = async (db, source_id) => {
 			-- END AS nick,
 			pr.multi + 0 as multi,
 			pr.prop_title
-		FROM sources_cells ce, sources_cols co
+		FROM sources_cells ce STRAIGHT_JOIN sources_cols co
 			LEFT JOIN sources_props pr on (pr.prop_id = co.prop_id)
 		WHERE ce.source_id = :source_id
 			AND ce.source_id = co.source_id
@@ -1247,49 +1269,37 @@ Consciousness.insertItems_byEntity = async (db, entity_id) => {
 	// `)
 
 }
-Consciousness.insertItems_bySource = async (db, source_id) => {
-	/*
-		Чтобы определить search нужно знать победителей, 
-		чтобы знать победителей нужно знать у кого есть key_id
-
-		search это прям публикация и до публикации не должен изменятсья
-
-		- sources_witems
-	*/
-	await db.exec(`
-		DELETE it FROM sources_items it, sources_rows ro, sources_sheets sh
-		WHERE 
-			sh.source_id = :source_id
-			and ro.source_id = sh.source_id and ro.sheet_index = sh.sheet_index
-			and it.entity_id = sh.entity_id and it.key_id = ro.key_id
+// Существующие ключи могут принадлежать нескольким книгам. Сохраняем их вместе с master.
+Consciousness.insertItems_bySource = async (db, source_id, old = []) => {
+	const current = await db.all(`
+		SELECT DISTINCT sh.entity_id, ro.key_id, it.key_id IS NULL AS missing
+		FROM sources_sheets sh STRAIGHT_JOIN sources_rows ro USING (source_id, sheet_index)
+		LEFT JOIN sources_items it ON it.entity_id = sh.entity_id AND it.key_id = ro.key_id
+		WHERE sh.source_id = :source_id AND sh.entity_id IS NOT NULL AND ro.key_id IS NOT NULL
 	`, {source_id})
-
-	await db.exec(`
-		INSERT INTO sources_items (entity_id, key_id)
-		SELECT distinct sh.entity_id, ro.key_id
-		FROM sources_rows ro, sources_sheets sh
-		WHERE 
-		sh.source_id = :source_id
-		and ro.key_id is not null
-		and ro.source_id = sh.source_id
-		and ro.sheet_index = sh.sheet_index
-	`, {source_id})
-	// await db.exec(`
-	// 	UPDATE 
-	// 		sources_items it, 
-	// 		sources_rows ro, 
-	// 		sources_sheets sh, 
-	// 		sources_sources so
-	// 	SET it.master = 1
-	// 	WHERE
-	// 		it.key_id = ro.key_id
-	// 		and it.entity_id = sh.entity_id
-	// 		and sh.source_id = ro.source_id
-	// 		and sh.sheet_index = ro.sheet_index
-	// 		and so.source_id = sh.source_id
-	// 		and so.master = 1
-	// `)
-
+	const key = row => row.entity_id + ':' + row.key_id
+	// Старые вызовы из настроек листа передавали третьим аргументом его индекс.
+	const previous = new Map()
+	if (Array.isArray(old)) for (const row of old) previous.set(key(row), row)
+	const added = []
+	for (const row of current) {
+		previous.delete(key(row))
+		if (row.missing) added.push([row.entity_id, row.key_id])
+	}
+	for (let i = 0; i < added.length; i += 500) {
+		await db.pool.query('INSERT INTO sources_items (entity_id, key_id) VALUES ?', [added.slice(i, i + 500)])
+	}
+	const removed = Array.from(previous.values())
+	for (let i = 0; i < removed.length; i += 500) {
+		await db.pool.query(`
+			DELETE it FROM sources_items it
+			WHERE (it.entity_id, it.key_id) IN (?) AND NOT EXISTS (
+				SELECT 1 FROM sources_rows ro JOIN sources_sheets sh USING (source_id, sheet_index)
+				WHERE ro.key_id = it.key_id AND sh.entity_id = it.entity_id
+			)
+		`, [removed.slice(i, i + 500).map(row => [row.entity_id, row.key_id])])
+	}
+	return current.concat(removed)
 }
 Consciousness.insertItems_bySheet = async (db, source_id, sheet_index) => {
 	await db.exec(`
@@ -1344,37 +1354,33 @@ Consciousness.recalcMaster = async (db) => {
 			and sh.source_id = ro.source_id
 			and sh.sheet_index = ro.sheet_index
 			and so.source_id = sh.source_id
-			and so.master = 1
+			and so.master = 1 and so.load_valid = 1
 	`)
 	
 }
-Consciousness.recalcMaster_bySource = async (db, source_id) => {
-	return Consciousness.recalcMaster(db)
-	//Источник изменился. У него новые sh.entity_id и были старые sh.entity_id. У него новый master. Если мы стёрли старые, то охватывает всё
-	/*
-		it.key_id it.entity_id master 	= 	ro.key_id sh.entity_id so.master (any)
-	*/
-	// await db.exec(`
-	// 	UPDATE sources_items it, sources_rows ro, sources_sheets sh
-	// 	SET it.master = 0
-	// 	WHERE 
-	// 	sh.source_id = :source_id
-	// 	and ro.source_id = sh.source_id and ro.sheet_index = sh.sheet_index
-	// 	and it.key_id = ro.key_id and it.entity_id = sh.entity_id
-	// `, {source_id})
-	// await db.exec(`
-	// 	UPDATE 
-	// 		sources_sources so,
-	// 		sources_sheets sh, 
-	// 		sources_rows ro, 
-	// 		sources_items it
-	// 	SET it.master = 1
-	// 	WHERE
-	// 		so.source_id = :source_id and so.master = 1
-	// 		and sh.source_id = so.source_id
-	// 		and ro.source_id = so.source_id and ro.sheet_index = sh.sheet_index
-	// 		and it.key_id = ro.key_id and it.entity_id = sh.entity_id
-	// `, {source_id})
+Consciousness.recalcMaster_bySource = async (db, source_id, keys) => {
+	// При смене настроек и очистке старый набор ключей неизвестен.
+	if (!Array.isArray(keys)) return Consciousness.recalcMaster(db)
+	const groups = new Map()
+	for (const {entity_id, key_id} of keys) {
+		if (!groups.has(entity_id)) groups.set(entity_id, [])
+		groups.get(entity_id).push(key_id)
+	}
+	for (const [entity, ids] of groups) {
+		for (let i = 0; i < ids.length; i += 500) {
+			await db.pool.query(`
+				UPDATE sources_items it
+				SET it.master = EXISTS (
+					SELECT 1 FROM sources_rows ro
+					STRAIGHT_JOIN sources_sheets sh USING (source_id, sheet_index)
+					STRAIGHT_JOIN sources_sources so USING (source_id)
+					WHERE ro.key_id = it.key_id AND sh.entity_id = it.entity_id
+						AND so.master = 1 AND so.load_valid = 1
+				)
+				WHERE it.entity_id = ? AND it.key_id IN (?)
+			`, [entity, ids.slice(i, i + 500)])
+		}
+	}
 }
 Consciousness.recalcMaster_bySheet = async (db, source_id, sheet_index) => {
 	return Consciousness.recalcMaster(db)
@@ -2416,12 +2422,9 @@ Consciousness.recalcRepresentSheet_bySheet = async (db, source_id, sheet_index) 
 // 	await Consciousness.recalcRowSearch_list(db, texts)
 // }
 Consciousness.getSearch = (text) => {
-	let search = nicked(text)
-	search = search.split('-')
-	search = unique(search)
-	search.sort()
-	search = ' ' + search.join(' ') //Поиск выполняется по началу ключа с пробелом '% key%'
-	return search
+	// Ведущий пробел нужен для поиска по началу слова через LIKE.
+	const words = new Set(nicked(text).split('-'))
+	return ' ' + [...words].sort().join(' ')
 }
 // Consciousness.recalcRowSearch_list = async (db, texts) => {
 // 	const sources_rows = new BulkInserter(db.pool, 'sources_rows', 
@@ -2799,26 +2802,19 @@ Consciousness.getSearch = (text) => {
 // 	await db.commit()
 // }
 Consciousness.insertWitems = async (db, items) => {
-	const sources_items = new BulkInserter(db.pool, 'sources_witems', ['entity_id', 'key_id', 'search'], 10)	
+	// После nicked поисковая строка состоит из ASCII. Ограничиваем и число строк, и объём текста.
+	const rows = new BulkInserter(db.pool, 'sources_witems', ['entity_id', 'key_id', 'search'], 100)
+	let bytes = 0
 	for (const {entity_id, key_id, text} of items) {
 		const search = Consciousness.getSearch(text)
-		await sources_items.insert([entity_id, key_id, search])
+		if (bytes + search.length > 512 * 1024) {
+			await rows.flush()
+			bytes = 0
+		}
+		await rows.insert([entity_id, key_id, search])
+		bytes = rows.buffer.length ? bytes + search.length : 0
 	}
-	await sources_items.flush()
-
-	// for (const {entity_id, key_id, text} of texts) {
-
-	// 	let search = nicked(text)
-	// 	search = search.split('-')
-	// 	search = unique(search)
-	// 	search.sort()
-	// 	search = ' ' + search.join(' ') //Поиск выполняется по началу ключа с пробелом '% key%'
-	// 	await db.exec(`
-	// 		UPDATE sources_items
-	// 		SET search = :search
-	// 		WHERE entity_id = :entity_id and key_id = :key_id
-	// 	`, {entity_id, key_id, search})
-	// }
+	await rows.flush()
 }
 Consciousness.recalcWinner = async (db) => {
 	console.time('recalcWinner')
@@ -2864,7 +2860,7 @@ Consciousness.recalcWinner = async (db) => {
 		 		-- ce.represent_cell_summary = 1 
 		 		-- and ce.represent_item_summary = 1
 
-		 		so.represent_source = 1
+				so.represent_source = 1 and so.load_valid = 1
 		 		and sh.represent_sheet = 1
 		 		and co.represent_col = 1
 		 		and pr_col.represent_prop = 1 

@@ -77,20 +77,45 @@ export class Db {
 		this.reconnectAttempts = 0;
 		this.maxReconnectAttempts = 3;
 	}
-	async transaction(callback) {
-		let transaction
+	async #runTransaction(callback) {
+		if (!this.pool?.getConnection) throw new Error('Для транзакции нужен пул. Вложенные транзакции не поддерживаются.')
+		const conn = await this.pool.getConnection()
 		try {
-			transaction = await this.pool.getConnection()
-			await transaction.beginTransaction()
-			await callback(transaction)
-			await transaction.commit()
+			await conn.beginTransaction()
+			const result = await callback(conn)
+			await conn.commit()
+			return result
+		} catch (error) {
+			try {
+				await conn.rollback()
+			} catch (rollbackError) {
+				conn.destroy()
+				throw new AggregateError([error, rollbackError], 'Не удалось откатить транзакцию')
+			}
+			throw error
+		} finally {
+			conn.release()
+		}
+	}
+	async withTransaction(callback) {
+		return this.#runTransaction(async conn => {
+			const tx = new Db()
+			tx.pool = conn
+			try {
+				return await callback(tx)
+			} finally {
+				tx.pool = null
+			}
+		})
+	}
+	// Для старых обработчиков сохраняем соединение mysql2 и результат true или false.
+	async transaction(callback) {
+		try {
+			await this.#runTransaction(callback)
 			return true
 		} catch (error) {
-			if (transaction) await transaction.rollback()
 			console.log(error)
 			return false
-		} finally {
-			if (transaction) transaction.release()
 		}
 	}
 	toString() {
@@ -147,9 +172,9 @@ export class Db {
 			if (values && (values?.length || Object.keys(values).length)) {
 				//if (!Db.allstmt[sql]) console.log('Db.allstmt', Object.values(Db.allstmt).length, sql)
 				Db.allstmt[sql] = values
-				return await pool.execute(sql, values);
+				return await this.pool.execute(sql, values);
 			} else {
-				return await pool.query(sql);
+				return await this.pool.query(sql);
 			}
 		} catch (error) {
 			// console.error('Error executeQuery', {

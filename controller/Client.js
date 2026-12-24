@@ -302,12 +302,12 @@ export const Client = {
 	}
 }
 Client.makeabs = search => {	
-	//search = search.replaceAll(/\/+/g,'/')
-	if (/\/\.(\.){0,1}$/.test(search) || /\.(\.){0,1}\//.test(search)) { //Слэш в конце не поддерживается
+	const path = search.split(/[?#]/, 1)[0]
+	if (/\/\.\.?$|\.\.?\//.test(path)) {
 		const a = document.createElement('a')
-		a.href = search
+		a.href = path
 		const newahref = a.href.slice(8).split('/').slice(1).filter(r => r).join('/')
-		search = '/' + newahref.replace(/\/+$/,'')
+		search = '/' + newahref + search.slice(path.length)
 	} else {
 		if (search[0] != '/') { //относительный путь
 			const r = '/' + document.baseURI.slice(8).split('/').slice(1).filter(r => r).join('/').split('?')[0] //  /some/path или '/'
@@ -325,7 +325,7 @@ Client.makeabs = search => {
 			else if (base == '/') search = base + search
 			else search = base + '/' + search
 		}
-		if (search != '/') search = search.replace(/\/$/,'')
+		if (search != '/' && !/[?#]/.test(search)) search = search.replace(/\/$/,'')
 	}
  	return search
 }

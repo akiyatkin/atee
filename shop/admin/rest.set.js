@@ -255,7 +255,7 @@ rest.addAction('set-prop-create', ['admin','setaccess'], async view => {
 			INSERT IGNORE INTO shop_props (prop_nick)
 			VALUES (:prop_nick)
 		`, { prop_nick })
-		//await ShopAdmin.recalcChangeGroups(db) //статистика
+		//await ShopAdmin.recalcIndexGroups(db) //статистика
 	})
 	
 	return view.ret()
@@ -560,7 +560,7 @@ rest.addAction('set-filter-delete', ['admin','setaccess'], async view => {
 	await ShopAdmin.reorderFilters(db)
 
 	Recalc.recalc(async (db) => {
-		await ShopAdmin.recalcChangeGroups(db) //статистика
+		await ShopAdmin.recalcIndexGroups(db) //статистика
 	})
 	
 	return view.ret()
@@ -589,7 +589,7 @@ rest.addAction('set-group-move', ['admin','setaccess'], async view => {
 	`, {parent_id, what_id})
 
 	Recalc.recalc(async (db) => {
-		await ShopAdmin.recalcChangeGroups(db)
+		await ShopAdmin.recalcIndexGroups(db)
 	})
 	return view.ret()
 })
@@ -619,7 +619,7 @@ rest.addAction('set-group-delete', ['admin','setaccess'], async view => {
 	view.data.parent_id = group.parent_id
 	await ShopAdmin.reorderGroups(db)
 	Recalc.recalc(async (db) => {
-		await ShopAdmin.recalcChangeGroups(db)
+		await ShopAdmin.recalcIndexGroups(db)
 	})
 	return view.ret()
 })
@@ -745,7 +745,7 @@ rest.addResponse('set-import', ['admin'], async view => {
 	if (msg) return view.err(msg)
 
 	Recalc.recalc(async (db) => {
-		await ShopAdmin.recalcChangeGroups(db)
+		await ShopAdmin.recalcIndexGroups(db)
 	})
 	return view.ret()
 })

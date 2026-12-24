@@ -15,67 +15,100 @@ import Db from "/-db/Db.js"
 const Sources = {}
 const conf = await config('sources')
 
+// Сообщение обработчика должно помещаться в TEXT даже в utf8mb4.
+const diagnostic = value => String(value ?? '').slice(0, 16000)
+
+// Чтение внешнего источника выполняется до открытия транзакции.
 Sources.load = async (db, source, visitor) => {
-	if (source.date_start) return false
-	console.time('Sources.load ' + source.source_title)
-	const timer_rest = Date.now()
-	await Sources.setSource(db, `
-		date_start = now()
-	`, source)
+	const {source_id} = source
+	if (source.date_start || !await db.affectedRows(`
+		UPDATE sources_sources SET date_start = NOW()
+		WHERE source_id = :source_id AND date_start IS NULL
+	`, {source_id})) return false
 
+	const start = Date.now()
 	const res = {}
-	source.error = await Sources.execRestFunc(source.file, 'get-load', visitor, res, source)
-	if (res.data.date_content === undefined) source.error ||= 'В ответе нет view.data.date_content'
-	if (res.data.sheets === undefined) source.error ||= 'В ответе нет view.data.sheets'
-
-	source.msg_load = res.data?.msg || ''
-	source.duration_rest = Date.now() - timer_rest
-
-	await Sources.setSource(db, `
-		error = :error, 
-		duration_rest = :duration_rest,
-		msg_load = :msg_load
-	`, source)
-
-	if (source.error) {
-		console.timeEnd('Sources.load ' + source.source_title)
-		await Sources.setSource(db, `
-			date_start = null
-		`, source)
+	let phase = 'get-load'
+	let duration_rest
+	let data
+	try {
+		const error = await Sources.execRestFunc(source.file, 'get-load', visitor, res, source)
+		if (error) throw new Error(error)
+		const {sheets, date_content, msg} = res.data || {}
+		if (date_content == null || !Number.isFinite(Number(date_content))) throw new Error('Нет корректной date_content')
+		if (!Array.isArray(sheets)) throw new Error('Нет массива sheets')
+		duration_rest = Date.now() - start
+		phase = 'Подготовка книги'
+		for (const sheet of sheets) {
+			if (!sheet || typeof sheet.title !== 'string' || !Array.isArray(sheet.head)
+				|| !Array.isArray(sheet.rows) || !sheet.rows.every(Array.isArray)) {
+				throw new Error('Некорректная структура листа')
+			}
+		}
+		const book = Sources.cleanSheets(sheets)
+		if (sheets.length && !book.length) throw new Error('Нет пригодных листов. Для пустой книги верните sheets: []')
+		phase = 'Внесение книги'
+		data = await db.withTransaction(async tx => {
+			const old = await bookKeys(tx, source_id)
+			await Sources.insertSheets(tx, source, book)
+			const inserted = Date.now()
+			phase = 'Пересчёт книги'
+			const keys = await Sources.prepareSource(tx, source_id, old)
+			const finished = Date.now()
+			const content = Math.round(Number(date_content) / 1000)
+			const result = {
+				source_id, msg_load: diagnostic(msg), date_content: content,
+				date_load: Math.round(finished / 1000), date_mtime: Math.max(content, source.date_mtime || 0),
+				duration_rest, duration_insert: inserted - start - duration_rest,
+				duration_recalc: finished - inserted, duration_load: finished - start
+			}
+			await Sources.setSource(tx, `
+				date_load = FROM_UNIXTIME(:date_load), date_content = FROM_UNIXTIME(:date_content),
+				date_mtime = FROM_UNIXTIME(:date_mtime), msg_load = :msg_load, duration_rest = :duration_rest,
+				duration_insert = :duration_insert, duration_recalc = :duration_recalc, duration_load = :duration_load,
+				date_start = NULL, load_valid = 1, error = ''
+			`, result)
+			await Consciousness.recalcMaster_bySource(tx, source_id, keys)
+			return result
+		})
+	} catch (e) {
+		// При потере соединения исход COMMIT может быть неизвестен. Остановить общий запуск.
+		if (e instanceof AggregateError || e?.fatal || ['PROTOCOL_CONNECTION_LOST', 'ECONNREFUSED', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(e?.code)) {
+			await Sources.setSource(db, 'date_start = NULL', {source_id})
+			throw e
+		}
+		const error = phase + ': ' + (e?.sql ? e.code : e?.message || String(e))
+		await db.withTransaction(async tx => {
+			await Sources.setSource(tx, `
+				date_start = NULL, load_valid = 0, error = :error, msg_load = :msg,
+				duration_rest = :duration_rest
+			`, {source_id, error: diagnostic(error), msg: diagnostic(res.data?.msg), duration_rest: duration_rest ?? Date.now() - start})
+			if (source.master) await Consciousness.recalcMaster_bySource(tx, source_id, await bookKeys(tx, source_id))
+		})
+		Object.assign(source, {load_valid: 0, load_error: error, date_start: null})
+		Sources.calcSource(source)
 		return false
 	}
-
-	const timer_insert = Date.now()
-	
-	let sheets = []
-	try {
-		sheets = Sources.cleanSheets(res.data.sheets)
-	} catch (e) {
-		console.log(e)
-		source.error = 'Ошибка при подготовке данных: ' + e.toString()
-	}
-	
-	await Sources.insertSheets(db, source, sheets).catch(e => {
-		console.log(e)
-		source.error = 'Ошибка при внесении данных: ' + e.toString()
-	})
-
-	source.date_content = Math.round(Number(res.data?.date_content || 0) / 1000)
-	source.date_mtime = Math.max(source.date_content || 0, source.date_mtime || 0)
-	source.date_load = Math.round(Date.now() / 1000)
-	source.duration_insert = Date.now() - timer_insert
-
-
-	await Sources.setSource(db, `
-		date_load = FROM_UNIXTIME(:date_load), 
-		error = :error,
-		date_content = FROM_UNIXTIME(:date_content), 
-		date_mtime = FROM_UNIXTIME(:date_mtime),
-		duration_insert = :duration_insert,
-		date_start = null
-	`, source)
-	console.timeEnd('Sources.load ' + source.source_title)
+	Object.assign(source, data, {load_valid: 1, load_error: '', date_start: null})
+	Sources.calcSource(source)
 	return true
+}
+
+const bookKeys = (db, source_id) => db.all(`
+	SELECT DISTINCT sh.entity_id, ro.key_id
+	FROM sources_sheets sh STRAIGHT_JOIN sources_rows ro USING (source_id, sheet_index)
+	WHERE sh.source_id = :source_id AND sh.entity_id IS NOT NULL AND ro.key_id IS NOT NULL
+`, {source_id})
+
+Sources.prepareSource = async (tx, id, old) => {
+	await Consciousness.recalcEntitiesPropId_bySource(tx, id)
+	await Consciousness.recalcMulti_bySource(tx, id)
+	await Consciousness.recalcTexts_bySource(tx, id)
+	await Consciousness.recalcKeyIndex_bySource(tx, id)
+	const keys = await Consciousness.insertItems_bySource(tx, id, old)
+	await Consciousness.recalcRepresentSheet_bySource(tx, id)
+	await Consciousness.recalcRepresentCol_bySource(tx, id)
+	return keys
 }
 // Sources.getDates = async db => {
 // 	const dates = await db.fetch(`
@@ -296,6 +329,15 @@ Sources.setSource = async (db, set, source) => {
 // 		UPDATE sources_sources SET date_start = null WHERE source_id = :source_id
 // 	`, {source_id})
 // }
+// Одна книга за раз. Все источники обновляют общие ключи и признак мастера.
+Sources.loadAll = async (db, visitor, force = false) => {
+	const list = await Sources.getSources(db)
+	for (const source of list) {
+		if (force) await Sources.load(db, source, visitor)
+		else if (source.represent_source) await Sources.renovate(db, source, visitor)
+	}
+}
+
 Sources.renovate = async (db, source, visitor) => {
 	await Sources.check(db, source, visitor)
 	if (source.need) {
@@ -453,32 +495,29 @@ Sources.check = async (db, source, visitor) => {
 	if (source.date_start) return
 	const res = {}
 	const timer = Date.now()
-	source.error = await Sources.execRestFunc(source.file, 'get-check', visitor, res, source)
-
-
-	if (res.data.date_msource === undefined) source.error ||= 'В ответе нет view.data.date_msource'
-	
-
-	source.date_mrest = (res.date_mtime || 0) / 1000
-	source.date_msource = (res.data?.date_msource || 0) / 1000
-
-	source.date_mtime = Math.round(Math.max(source.date_msource, source.date_mrest, 0))
-	source.msg_check = res.data?.msg || ''
-	Sources.calcSource(source)
+	try {
+		source.check_error = await Sources.execRestFunc(source.file, 'get-check', visitor, res, source)
+		if (!source.check_error && (res.data?.date_msource == null || !Number.isFinite(Number(res.data.date_msource)))) {
+			source.check_error = 'Нет корректной date_msource'
+		}
+	} catch (e) {
+		source.check_error = e?.message || String(e)
+	}
+	source.check_error = diagnostic(source.check_error)
+	source.msg_check = diagnostic(res.data?.msg)
 	source.duration_check = Date.now() - timer
-	await db.exec(`
-		UPDATE sources_sources
-		SET 
-			date_mtime = FROM_UNIXTIME(:date_mtime), 
-			date_mrest = FROM_UNIXTIME(:date_mrest), 
-			date_msource = FROM_UNIXTIME(:date_msource), 
-			msg_check = :msg_check,
-			error = :error, 
-			duration_check = :duration_check,
-			date_check = now()
-		WHERE source_id = :source_id
+	if (!source.check_error) {
+		source.date_mrest = (res.date_mtime || 0) / 1000
+		source.date_msource = res.data.date_msource / 1000
+		source.date_mtime = Math.round(Math.max(source.date_msource, source.date_mrest, 0))
+	}
+	Sources.calcSource(source)
+	await Sources.setSource(db, `
+		${source.check_error ? '' : `date_mtime = FROM_UNIXTIME(:date_mtime),
+		date_mrest = FROM_UNIXTIME(:date_mrest), date_msource = FROM_UNIXTIME(:date_msource),`}
+		msg_check = :msg_check, check_error = :check_error,
+		duration_check = :duration_check, date_check = NOW()
 	`, source)
-
 	return res.data
 }
 
@@ -573,7 +612,7 @@ const SELECT_SOURCE = `
 	so.duration_recalc,
 	so.master + 0 as master,
 	so.comment,
-	so.error,
+	so.error AS load_error, so.check_error, so.load_valid + 0 AS load_valid,
 	so.msg_check,
 	so.msg_load,
 	so.represent_source + 0 as represent_source,
@@ -1046,6 +1085,7 @@ Sources.getSources = async (db, hashs = []) => {
 }
 Sources.calcSource = source => {
 	
+	source.error = [source.check_error && 'Проверка: ' + source.check_error, source.load_error].filter(Boolean).join(' · ')
 	source.file = conf.dir + source.source_title + '.js'
 	source.status = Sources.calcStatus(source)
 	source.need = Sources.calcNeed(source)
@@ -1054,7 +1094,8 @@ Sources.calcSource = source => {
 Sources.calcNeed = (source) => { 
 	if (!source.renovate) return false
 	if (source.date_start) return false
-	if (source.error) return false
+	if (source.check_error) return false
+	if (!source.load_valid) return true
 	if (!source.date_mtime) return true
 	if (!source.date_load) return true
 	if (source.date_load < source.date_mtime) return true

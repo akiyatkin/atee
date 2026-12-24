@@ -508,21 +508,8 @@ rest.addResponse('get-search-list', async (view) => {
 	let p = await view.get('p')
 	const count = await view.get('count')
 	
-	const bind = await Shop.getBind(db)
-	
-	//const group_ids = await Shop.getAllGroupIds(db, group.group_id)
-	
-	const {from, join, where, sort} = await Shop.getWhereByGroupIndexSort(db, group.group_id, [md.mget], md.hashs, partner)	
-
-	const modcount = await db.col(`
-		SELECT count(distinct win.value_id)
-		FROM ${from.join(', ')} ${join.join(' ')}
-		WHERE ${where.join(' and ')}
-	`)
-	//const modcount = moditem_ids[0]?.total_rows || 0
-	//const modcount = await Shop.getModcount(db, md, partner, group_nick)
-
-
+	const {from, join, where, sort, keys, countSql} = await Shop.getWhereByGroupIndexSort(db, group.group_id, [md.mget], md.hashs, partner)
+	const modcount = await db.col(countSql)
 	const countonpage = count || conf.limit
 	
 
@@ -538,7 +525,7 @@ rest.addResponse('get-search-list', async (view) => {
 	const moditem_ids = await db.all(`
 		SELECT 
 			win.value_id, 
-			GROUP_CONCAT(win.key_id separator ',') as key_ids
+			${keys} as key_ids
 		FROM ${from.join(', ')} ${join.join(' ')}
 		WHERE ${where.join(' and ')}
 		GROUP BY win.value_id 
@@ -572,7 +559,7 @@ rest.addResponse('get-search-list', async (view) => {
 		...group.card_nicks
 	])
 
-	const list = await Shop.getModelsByItems(db, moditem_ids, partner, props)
+	const list = await Shop.getModelsByItems(db, moditem_ids, partner, props, true)
 
 	const res = { list, pagination, modcount, countonpage }
 	Object.assign(view.data, res)

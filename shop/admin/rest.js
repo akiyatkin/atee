@@ -1,3 +1,4 @@
+import matchItems from "/-shop/matchItems.js"
 import config from "@atee/config"
 import nicked from "@atee/nicked"
 import Access from "/-controller/Access.js"
@@ -318,6 +319,7 @@ rest.addAction('poss', ['admin'], async view => {
 
 	let key_ids
 	if (!origm) {
+		const searchCondition = matchItems(hashs) || 'it.search != ""'
 
 		if (group_id) {
 			key_ids = await db.colAll(`
@@ -326,7 +328,7 @@ rest.addAction('poss', ['admin'], async view => {
 				WHERE it.entity_id = ${bind.brendart_prop_id}
 				and ig.group_id = ${group_id}
 				and it.key_id = ig.key_id
-				and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || 'it.search != ""'}) 
+				and (${searchCondition})
 				ORDER BY RAND()
 				LIMIT ${count}
 			`)		
@@ -336,7 +338,7 @@ rest.addAction('poss', ['admin'], async view => {
 				WHERE it.entity_id = ${bind.brendart_prop_id}
 				and ig.group_id = ${group_id}
 				and it.key_id = ig.key_id
-				and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || 'it.search != ""'}) 
+				and (${searchCondition})
 			`)
 		} else {
 
@@ -345,7 +347,7 @@ rest.addAction('poss', ['admin'], async view => {
 				FROM sources_witems it, sources_wvalues wva
 				WHERE it.entity_id = ${bind.brendart_prop_id} and wva.key_id = it.key_id and it.entity_id = wva.entity_id 
 				and wva.prop_id = ${bind.brendmodel_prop_id}
-				and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || 'it.search != ""'}) 
+				and (${searchCondition})
 				ORDER BY RAND()
 				LIMIT ${count}
 			`)
@@ -354,7 +356,7 @@ rest.addAction('poss', ['admin'], async view => {
 				FROM sources_witems it, sources_wvalues wva
 				WHERE it.entity_id = ${bind.brendart_prop_id} and wva.key_id = it.key_id and it.entity_id = wva.entity_id
 				and wva.prop_id = ${bind.brendmodel_prop_id}
-				and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || 'it.search != ""'}) 
+				and (${searchCondition})
 			`)
 		}
 	} else {

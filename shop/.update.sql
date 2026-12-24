@@ -14,7 +14,7 @@
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
--- Dumping structure for table kvant63.ru.node.shop_actives
+-- Dumping structure for table shop_actives
 CREATE TABLE IF NOT EXISTS `shop_actives` (
   `user_id` mediumint(8) unsigned NOT NULL,
   `order_id` mediumint(8) unsigned NOT NULL,
@@ -26,7 +26,17 @@ CREATE TABLE IF NOT EXISTS `shop_actives` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_allitemgroups
+CREATE TABLE IF NOT EXISTS shop_items (
+    entity_id SMALLINT UNSIGNED NOT NULL,
+    key_id INT UNSIGNED NOT NULL,
+    value_id INT UNSIGNED NOT NULL,
+    source_id SMALLINT UNSIGNED NOT NULL,
+    ordain INT UNSIGNED NOT NULL,
+    PRIMARY KEY (key_id,value_id),
+    FOREIGN KEY (source_id) REFERENCES sources_sources (source_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Dumping structure for table shop_allitemgroups
 CREATE TABLE IF NOT EXISTS `shop_allitemgroups` (
   `key_id` int(10) unsigned NOT NULL,
   `group_id` smallint(5) unsigned NOT NULL,
@@ -39,7 +49,7 @@ CREATE TABLE IF NOT EXISTS `shop_allitemgroups` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_basket
+-- Dumping structure for table shop_basket
 CREATE TABLE IF NOT EXISTS `shop_basket` (
   `order_id` mediumint(8) unsigned NOT NULL,
   `brendart_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL COMMENT '',
@@ -57,7 +67,7 @@ CREATE TABLE IF NOT EXISTS `shop_basket` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_brands
+-- Dumping structure for table shop_brands
 CREATE TABLE IF NOT EXISTS `shop_brands` (
   `brand_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `comment` text NOT NULL DEFAULT '',
@@ -66,7 +76,7 @@ CREATE TABLE IF NOT EXISTS `shop_brands` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_cards
+-- Dumping structure for table shop_cards
 CREATE TABLE IF NOT EXISTS `shop_cards` (
   `group_id` smallint(6) unsigned NOT NULL,
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -77,7 +87,7 @@ CREATE TABLE IF NOT EXISTS `shop_cards` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_filters
+-- Dumping structure for table shop_filters
 CREATE TABLE IF NOT EXISTS `shop_filters` (
   `group_id` smallint(6) unsigned NOT NULL,
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -88,7 +98,7 @@ CREATE TABLE IF NOT EXISTS `shop_filters` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_groups
+-- Dumping structure for table shop_groups
 CREATE TABLE IF NOT EXISTS `shop_groups` (
   `group_id` smallint(5) unsigned NOT NULL AUTO_INCREMENT,
   `parent_id` smallint(5) unsigned DEFAULT NULL,
@@ -108,7 +118,7 @@ CREATE TABLE IF NOT EXISTS `shop_groups` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_itemgroups
+-- Dumping structure for table shop_itemgroups
 CREATE TABLE IF NOT EXISTS `shop_itemgroups` (
   `group_id` smallint(5) unsigned NOT NULL,
   `key_id` int(10) unsigned NOT NULL,
@@ -121,7 +131,7 @@ CREATE TABLE IF NOT EXISTS `shop_itemgroups` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_orders
+-- Dumping structure for table shop_orders
 CREATE TABLE IF NOT EXISTS `shop_orders` (
   `order_id` mediumint(8) unsigned NOT NULL AUTO_INCREMENT,
   `user_id` mediumint(8) unsigned DEFAULT NULL COMMENT 'Пользователь может быть удалён. Заказ останется. Надо сообщить что пользователь удалился. Автор кто непосредственно создал заказ, владельцы указаны в cart_userorders',
@@ -178,7 +188,7 @@ CREATE TABLE IF NOT EXISTS `shop_orders` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_props
+-- Dumping structure for table shop_props
 CREATE TABLE IF NOT EXISTS `shop_props` (
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `card_tpl` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT 'default' COMMENT 'Считываем из html.js файла возможные значения',
@@ -967,7 +977,7 @@ DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_filters;
 END//
 DELIMITER ;
 
--- Dumping structure for table kvant63.ru.node.shop_sampleprops
+-- Dumping structure for table shop_sampleprops
 CREATE TABLE IF NOT EXISTS `shop_sampleprops` (
   `sample_id` smallint(5) unsigned NOT NULL,
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -979,7 +989,7 @@ CREATE TABLE IF NOT EXISTS `shop_sampleprops` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_samples
+-- Dumping structure for table shop_samples
 CREATE TABLE IF NOT EXISTS `shop_samples` (
   `sample_id` smallint(5) unsigned NOT NULL AUTO_INCREMENT,
   `group_id` smallint(5) unsigned NOT NULL,
@@ -991,7 +1001,7 @@ CREATE TABLE IF NOT EXISTS `shop_samples` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_samplevalues
+-- Dumping structure for table shop_samplevalues
 CREATE TABLE IF NOT EXISTS `shop_samplevalues` (
   `sample_id` smallint(5) unsigned NOT NULL,
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1005,7 +1015,7 @@ CREATE TABLE IF NOT EXISTS `shop_samplevalues` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_stat
+-- Dumping structure for table shop_stat
 CREATE TABLE IF NOT EXISTS `shop_stat` (
   `year` smallint(5) unsigned NOT NULL,
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1031,7 +1041,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_stat_brands
+-- Dumping structure for table shop_stat_brands
 CREATE TABLE IF NOT EXISTS `shop_stat_brands` (
   `year` smallint(5) unsigned NOT NULL,
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1057,7 +1067,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_brands` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_stat_groups
+-- Dumping structure for table shop_stat_groups
 CREATE TABLE IF NOT EXISTS `shop_stat_groups` (
   `year` smallint(5) unsigned NOT NULL,
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1085,7 +1095,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_groups` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_stat_groups_brands
+-- Dumping structure for table shop_stat_groups_brands
 CREATE TABLE IF NOT EXISTS `shop_stat_groups_brands` (
   `year` smallint(5) unsigned NOT NULL,
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1114,7 +1124,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_groups_brands` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_stat_groups_sources
+-- Dumping structure for table shop_stat_groups_sources
 CREATE TABLE IF NOT EXISTS `shop_stat_groups_sources` (
   `year` smallint(5) unsigned NOT NULL,
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1145,7 +1155,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_groups_sources` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_stat_sources
+-- Dumping structure for table shop_stat_sources
 CREATE TABLE IF NOT EXISTS `shop_stat_sources` (
   `year` smallint(5) unsigned NOT NULL,
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1173,7 +1183,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_sources` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_transports
+-- Dumping structure for table shop_transports
 CREATE TABLE IF NOT EXISTS `shop_transports` (
   `order_id` mediumint(8) unsigned NOT NULL,
   `type` enum('city','self','cdek_pvz','any','cdek_courier','pochta_simple','pochta_1','pochta_courier') DEFAULT NULL COMMENT 'Выбор пользователя',
@@ -1186,7 +1196,7 @@ CREATE TABLE IF NOT EXISTS `shop_transports` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table kvant63.ru.node.shop_userorders
+-- Dumping structure for table shop_userorders
 CREATE TABLE IF NOT EXISTS `shop_userorders` (
   `order_id` mediumint(8) unsigned NOT NULL,
   `user_id` mediumint(8) unsigned NOT NULL,

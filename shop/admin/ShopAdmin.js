@@ -1,3 +1,4 @@
+import matchItems from "/-shop/matchItems.js"
 import Shop from "/-shop/Shop.js"
 import config from "@atee/config"
 import nicked from "@atee/nicked"
@@ -1269,8 +1270,39 @@ ShopAdmin.runGroupUp = async (db, group_id, func) => {
 	const parent_id = await db.col(`select parent_id from shop_groups where group_id = :group_id`, {group_id})
 	return ShopAdmin.runGroupUp(db, parent_id, func)
 }
-ShopAdmin.recalcIndexGroups = async (db, group_id = null) => {
+ShopAdmin.rebuildItems = async (db) => {
+	const bind = await Shop.getBind(db)
+	const image = await Shop.getPropByNick(db, 'images')
+	const price = await Shop.getPropByNick(db, 'cena')
+	await db.exec('DELETE FROM shop_items')
+	await db.exec(`
+		INSERT INTO shop_items (entity_id, key_id, value_id, source_id, ordain)
+		SELECT w.entity_id, w.key_id, w.value_id, c.source_id,
+			ROW_NUMBER() OVER (ORDER BY
+				EXISTS (SELECT 1 FROM sources_wtexts i WHERE i.entity_id = w.entity_id
+					AND i.key_id = w.key_id AND i.prop_id = :image AND i.text <> '') DESC,
+				EXISTS (SELECT 1 FROM sources_wnumbers p WHERE p.entity_id = w.entity_id
+					AND p.key_id = w.key_id AND p.prop_id = :price AND p.number IS NOT NULL) DESC,
+				so.ordain, so.source_id, c.sheet_index, c.row_index, w.key_id, w.value_id)
+		FROM sources_wvalues w
+		JOIN sources_wcells c ON c.entity_id = w.entity_id AND c.key_id = w.key_id AND c.prop_id = w.prop_id
+		JOIN sources_sources so ON so.source_id = c.source_id
+		WHERE w.entity_id = :brendart_prop_id AND w.prop_id = :brendmodel_prop_id
+	`, {...bind, image: image?.prop_id ?? null, price: price?.prop_id ?? null})
+}
+
+ShopAdmin.recalcIndexGroups = async (db, group_id = null, publish = false) => {
 	console.time('recalcIndexGroups')
+	try {
+		await db.withTransaction(async tx => {
+			if (publish) await ShopAdmin.rebuildItems(tx)
+			await rebuildGroupLinks(tx, group_id)
+		})
+	} finally {
+		console.timeEnd('recalcIndexGroups')
+	}
+}
+const rebuildGroupLinks = async (db, group_id) => {
 	group_id = group_id ? await db.col(`select parent_id from shop_groups where group_id = :group_id`, {group_id}) || null : null
 	//const shop_allitemgroups = new BulkInserter(db.pool, 'shop_allitemgroups', ['group_id', 'key_id'], 1000, true);
 	await ShopAdmin.runGroupDown(db, group_id, async (group_id) => {
@@ -1320,8 +1352,7 @@ ShopAdmin.recalcIndexGroups = async (db, group_id = null) => {
 				) c ON c.key_id = igt.key_id
 			WHERE igt.group_id = :group_id AND c.key_id IS null -- нераспределённые позиции
 		`, {group_id})
-	})	
-	console.timeEnd('recalcIndexGroups')
+	})
 }
 // ShopAdmin.recalcIndexGroups = async (db, group_id = null) => {
 	
@@ -1401,7 +1432,7 @@ ShopAdmin.recalcIndexGroups = async (db, group_id = null) => {
 // 	console.timeEnd('recalcIndexGroups')
 // }
 ShopAdmin.recalcChangeGroups = async (db, group_id) => { //Нужно добавить в /rest.js
-	await ShopAdmin.recalcIndexGroups(db, group_id)
+	await ShopAdmin.recalcIndexGroups(db, group_id, !group_id)
 	// await ShopAdmin.recalcAllStat(db)
 }
 
@@ -1755,6 +1786,7 @@ ShopAdmin.reorderGroups = async (db) => {
 // }
 ShopAdmin.getFreeKeyIdsByGroupIndex = async (db, group_id = null, hashs = [], limit = false) => {
 	const bind = await Shop.getBind(db)
+	const searchCondition = matchItems(hashs) || '1 = 1'
 	if (!group_id) {
 		const child_ids = await db.colAll(`select group_id from shop_groups where parent_id is null`)
 		const key_ids = await db.colAll(`
@@ -1763,7 +1795,7 @@ ShopAdmin.getFreeKeyIdsByGroupIndex = async (db, group_id = null, hashs = [], li
 			${child_ids.map(child_id => `LEFT JOIN shop_allitemgroups ig${child_id} ON (ig${child_id}.key_id = it.key_id AND ig${child_id}.group_id = ${child_id})`).join(' ')}
 			WHERE it.entity_id = ${bind.brendart_prop_id}
 			and it.search != ''
-			and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || '1 = 1'}) 
+			and (${searchCondition})
 			${child_ids.map(child_id => `AND ig${child_id}.key_id IS NULL`).join(' ')}	
 			${limit ? 'LIMIT ' + limit : ''}
 		`)
@@ -1773,7 +1805,7 @@ ShopAdmin.getFreeKeyIdsByGroupIndex = async (db, group_id = null, hashs = [], li
 			${child_ids.map(child_id => `LEFT JOIN shop_allitemgroups ig${child_id} ON (ig${child_id}.key_id = it.key_id AND ig${child_id}.group_id = ${child_id})`).join(' ')}
 			WHERE it.entity_id = ${bind.brendart_prop_id}
 			and it.search != ''
-			and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || '1 = 1'}) 
+			and (${searchCondition})
 			${child_ids.map(child_id => `AND ig${child_id}.key_id IS NULL`).join(' ')}	
 		`)
 		return {key_ids, poscount}
@@ -1784,7 +1816,7 @@ ShopAdmin.getFreeKeyIdsByGroupIndex = async (db, group_id = null, hashs = [], li
 			WHERE ig.group_id = ${group_id}
 			and it.key_id = ig.key_id 
 			and it.entity_id = ${bind.brendart_prop_id}
-			and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || '1 = 1'}) 
+			and (${searchCondition})
 			${limit ? 'LIMIT ' + limit : ''}
 		`)
 
@@ -1800,7 +1832,7 @@ ShopAdmin.getFreeKeyIdsByGroupIndex = async (db, group_id = null, hashs = [], li
 			and wva.entity_id = it.entity_id 
 			and wva.prop_id = ${bind.brendmodel_prop_id}
 			and wva.key_id = ig.key_id
-			and (${hashs.map(hash => 'it.search like "% ' + hash.join('%" and it.search like "% ') + '%"').join(' or ') || '1 = 1'}) 
+			and (${searchCondition})
 		`)
 		return {poscount, key_ids}
 	}

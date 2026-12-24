@@ -1,111 +1,18 @@
+import { discover } from './discover.js'
 import controller from '/-controller/rest.js'
 import { readStreamAndClose, file, filesw } from './files.js'
-import { whereisit } from './whereisit.js'
 import { ReadStream } from 'node:fs'
-import url from 'node:url'
+import { resolveFile } from '@atee/overriding/resolve.js'
 
 import Theme from '/-controller/Theme.js'
 
 import config from '@atee/config'
 import nodepath from 'node:path'
-import fs from 'node:fs/promises'
 
 const conf = await config('controller')
 
-const searchRest = async (source, file, RESTS, parent = source, innodemodules = false) => {
-	const src = nodepath.posix.join(source, file)
-	if (await fs.access(src).then(() => true).catch(() => false)) {
-		const restpath = parent + '/' + file
-		RESTS[restpath] = { direct: parent == '.' ? '' : parent }
-		RESTS[restpath]['innodemodules'] = innodemodules
-		if (innodemodules) {
-			RESTS[restpath]['hyphen'] = RESTS[restpath]['direct'].replace('@atee/','')
-		} else {
-			RESTS[restpath]['hyphen'] = RESTS[restpath]['direct']
-		}
-	}
-	const files = await fs.readdir(source, { withFileTypes: true })
-	const dirs = files.filter(dirent => {
-		return !dirent.isFile()
-	}).map(dirent => dirent.name)
-	for (const name of dirs) {
-		if (name[0] == '.') continue
-		const newparent = name == 'node_modules' ? parent : nodepath.posix.join(parent, name)
-		const innode = name == 'node_modules' ? true : innodemodules
-		await searchRest(nodepath.posix.join(source, name), file, RESTS, newparent, innode)
-	}
-}
-const fnsort = (a, b) => {
-	return b.part.length - a.part.length
-}
+const { ROOT_REST, REST_HYPHENS, CONT_DIRECTS } = await discover()
 
-const RESTS = {}
-await searchRest('.', 'rest.js', RESTS)
-
-let REST_DIRECTS = {}
-let REST_HYPHENS = {}
-for (const r in RESTS) { //Напрямую можно обратиться только к элементам в node_modules, rest проекта только через дефис
-	// && (RESTS[r]['innodemodules'] || RESTS[r]['ext'])
-	
-	if (!REST_DIRECTS[RESTS[r]['direct']]) {
-		REST_DIRECTS[RESTS[r]['direct']] = {part: RESTS[r]['direct'], rest:r, innodemodules: RESTS[r]['innodemodules']}
-	}
-
-	if (!REST_HYPHENS[RESTS[r]['hyphen']] || REST_HYPHENS[RESTS[r]['hyphen']].innodemodules) {
-		REST_HYPHENS[RESTS[r]['hyphen']] = {part: RESTS[r]['hyphen'], rest:r, innodemodules: RESTS[r]['innodemodules']}
-	}
-}
-REST_HYPHENS = Object.values(REST_HYPHENS)
-REST_DIRECTS = Object.values(REST_DIRECTS)
-REST_HYPHENS.sort(fnsort)
-REST_DIRECTS.sort(fnsort)
-
-//console.log(RESTS)
-// const v = REST_HYPHENS.find(v => v.part == 'yml')
-// v.innodemodules = false
-// v.rest = 'yml/rest.js'
-
-
-
-const CONTS = {}
-await searchRest('.', 'layers.json', CONTS)
-let CONT_DIRECTS = {}
-for (const r in CONTS) {
-	if (!CONT_DIRECTS[CONTS[r]['direct']]) CONT_DIRECTS[CONTS[r]['direct']] = {part: CONTS[r]['direct'], rest:r, innodemodules: CONTS[r]['innodemodules']}
-}
-CONT_DIRECTS = Object.values(CONT_DIRECTS)
-CONT_DIRECTS.sort(fnsort)
-
-
-
-
-// const webresolve = async search => {
-// 	try {
-// 		const src = await import.meta.resolve(search, url.pathToFileURL('./').href)
-// 		return url.fileURLToPath(src)
-// 	} catch (e) {
-// 		return false
-// 	}
-// }
-//const webresolve = async search => {
-	//return await import.meta.resolve(search, url.pathToFileURL('./').href).then(src => url.fileURLToPath(src)).catch(() => false)
-
-	//В адресах в layers.json относительные пути не поддерживаются
-	//console.log(search)
-
-	// return await import.meta.resolve(search, url.pathToFileURL('./').href).then(async src => {
-	// 	src = url.fileURLToPath(src)
-	// 	if ((await fs.lstat(src)).isFile()) { //Нелепый фикс... resolver на папку возвращает иногда путь до файла
-	// 		return src
-	// 	}
-	// 	return false
-	// }).catch(() => false)
-//}
-
-const { FILE_MOD_ROOT, IMPORT_APP_ROOT } = whereisit(import.meta.url)
-
-
-//Подходит только если json нужен через rest.js
 export const loadJSON = (src, visitor) => {
 	return load(src, visitor, 'json')
 }
@@ -212,24 +119,17 @@ const userpathparse = (search) => {
 	const secure = !!~path.indexOf('/.') || path[0] == '.'
 	return {secure, path, get}
 }
-// const webresolve = async search => {
-// 	const href = url.pathToFileURL('./').href	//pathToFileURL
-// 	let src = await import.meta.resolve(search, href)
-// 	if (src) src = url.fileURLToPath(src)
-// 	if (src) {
-// 		if (!(await fs.stat(src)).isFile()) return false
-// 	}
-// 	return src
-// }
-//const project_root = url.pathToFileURL(process.cwd()).href + '/'
-const webresolve = async search => {
-	let src = import.meta.resolve(search, import.meta.url) //project_root
-	src = url.fileURLToPath(src)
-	if (!(await fs.stat(src)).isFile()) return false
-	return src
+// Точное имя контроллера открывает его интерфейс, даже если у пакета есть index.js.
+const interfaces = new Set(CONT_DIRECTS.map(v => v.part))
+function webresolve(path) {
+	if (!path.startsWith('-') && interfaces.has(path)) return
+	try {
+		return resolveFile('/' + path)?.src
+	} catch {
+		// Как и прежде, при неудачном поиске файла проверяем REST и Layers.
+		return
+	}
 }
-
-
 
 export const router = async (search) => {
 
@@ -242,8 +142,7 @@ export const router = async (search) => {
 	let rest = false
 	let cont = false
 	
-	const src = await webresolve('/' + path).catch(e => false)	
-	
+	const src = webresolve(path)
 	const name = src ? getSrcName(src) : ''
 
 	if (src && name) { //найден файл
@@ -279,9 +178,7 @@ export const router = async (search) => {
 						(path == '-' + v.part)  //-params = params
 						|| path[v.part.length + 1] == '/' || !v.part //-params-list != params, -params/list = params
 				) { 
-					const src = v.innodemodules ? v.rest : IMPORT_APP_ROOT + '/' + v.rest
-					
-					rest = await import(src).then(r => r.default || r.rest)
+					rest = await import(v.rest).then(r => r.default || r.rest)
 					restroot = v.part
 					query = path.slice(v.part.length + (v.part ? 2 : 1)) //Отрезаем - и последний /
 					break;
@@ -292,23 +189,14 @@ export const router = async (search) => {
 
 	} else {
 
-		if (ext) { //Без дефиса подходит только rest в корне для файлов
-			for (const v of REST_DIRECTS) {
-				//if (!v.part && !ext) continue //rest в корне только при наличии расширения
-				if (v.part) continue
-				if (path.indexOf(v.part) === 0) {
-					rest = await import(v.innodemodules ? v.rest : IMPORT_APP_ROOT + '/' + v.rest).then(r => r.default || r.rest)
-					restroot = v.part
-					query = path.slice(v.part.length)
-					break;
-				}
-			}
+		if (ext && ROOT_REST) {
+			rest = await import(ROOT_REST.rest).then(r => r.default || r.rest)
+			query = path
 		}
 
 		if (!rest) {
 			for (const v of CONT_DIRECTS) {
 				if (path.indexOf(v.part) === 0) {
-					//layers = (await import(IMPORT_APP_ROOT + '/' + v.rest, {assert: { type: "json" }})).default
 					if (path.length == v.part.length || path[v.part.length] == '/' || !v.part.length) {
 						cont = true
 						root = v.part

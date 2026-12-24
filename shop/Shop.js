@@ -1,3 +1,4 @@
+import matchItems from "/-shop/matchItems.js"
 import Access from "/-controller/Access.js"
 //import Sources from "/-sources/Sources.js"
 
@@ -823,15 +824,18 @@ Shop.prepareModelsGroups = async (db, data, models) => { //basket.list, models.l
 	}
 }
 
-Shop.getModelsByItems = async (db, moditems_ids, partner, props = []) => { //moditems_ids = [{value_id, key_ids}] props = ['brendart']
+Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = false) => { //moditems_ids = [{value_id, key_ids}] props = ['brendart']
 	if (!moditems_ids.length) return []
 	const bind = await Shop.getBind(db)
 	const key_id_to_model_id = {}
+	const orderedKeys = new Map()
 	const model_id_to_group_nicks = {}
 	if (props.length && partner?.cost_nick) props.push(partner.cost_nick)
 	
 	for (const row of moditems_ids) {
-		row.key_ids.split(',').forEach((key_id) => {
+		const keys = row.key_ids.split(',')
+		if (ordered) orderedKeys.set(String(row.value_id), keys)
+		keys.forEach((key_id) => {
 			key_id_to_model_id[key_id] = row.value_id
 		})
 
@@ -870,16 +874,12 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = []) => { //mod
 		SELECT 
 			win.key_id, 
 			pr.prop_nick,
-			pr.name,
-			pr.unit,
-			pr.type,
-
-			val.value_nick, 
+			val.value_nick,
 			wnum.number,
 			wtxt.text, 
 			wdate.date
 
-		FROM sources_wcells win
+		FROM sources_wcells win FORCE INDEX (PRIMARY)
 			LEFT JOIN sources_wprops pr on (pr.prop_id = win.prop_id)
 			LEFT JOIN sources_wnumbers wnum on (wnum.entity_id = win.entity_id and wnum.key_id = win.key_id and wnum.prop_id = win.prop_id)
 			LEFT JOIN sources_wvalues wval on (wval.entity_id = win.entity_id and wval.key_id = win.key_id and wval.prop_id = win.prop_id)
@@ -920,7 +920,7 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = []) => { //mod
 		//Если проверяется доступ по группам, то и группы можно сразу взять
 		models[model_id] = {
 			group_nicks: model_id_to_group_nicks[model_id] || [],
-			items: Object.values(items)
+			items: ordered ? orderedKeys.get(model_id).map(key => items[key]).filter(Boolean) : Object.values(items)
 		}
 	}
 	
@@ -1947,7 +1947,7 @@ Shop.addWhereSamples = async (db, from, join, where, samples, hashs, partner, em
 	if (hashs.length) {
 		from.unshift('sources_witems wit')
 		where.push('wit.entity_id = win.entity_id and wit.key_id = win.key_id')
-		where.push('(' + hashs.map(hash => 'wit.search like "% ' + hash.join('%" and wit.search like "% ') + '%"').join(' or ')+')' || '1 = 1')
+		where.push('(' + matchItems(hashs, 'wit') + ')')
 	}
 	let sort = []
 	const whereor = []
@@ -2172,56 +2172,16 @@ Shop.getWhereByGroupIndexWinMod = async (db, group_id, samples = [], hashs = [],
 	return {from, join, where, sort}
 }
 Shop.getWhereByGroupIndexSort = async (db, group_id, samples = [], hashs = [], partner) => {
-	//win.key_id - позиция, wva.value_id - модель
-	const from = ['sources_sources so, sources_wcells wce, shop_allitemgroups ig, sources_wvalues win']
-	const bind = await Shop.getBind(db)
-	const cena = await Shop.getPropByNick(db, 'cena')
-	const image = await Shop.getPropByNick(db, 'images')
+	const from = ['shop_allitemgroups ig JOIN shop_items win ON win.key_id = ig.key_id']
 	const join = []
-	join.push(`left join sources_wnumbers cena on (cena.entity_id = win.entity_id and cena.key_id = win.key_id and cena.prop_id = ${cena.prop_id}) and cena.multi_index = 0`)
-
-	if (image) join.push(`left join sources_wtexts image on (image.entity_id = win.entity_id and image.key_id = win.key_id and image.prop_id = ${image.prop_id} and image.multi_index = 0)`)
-	const where = [`
-		wce.source_id = so.source_id
-		
-		and wce.entity_id = ${bind.brendart_prop_id} 
-		and wce.prop_id = ${bind.brendmodel_prop_id}
-		
-
-		and win.entity_id = wce.entity_id 
-		and win.key_id = wce.key_id
-		and win.prop_id = wce.prop_id 
-
-		and wce.key_id = ig.key_id
-		and ig.group_id = ${group_id}
-	`]
-	
-
-	//Сортируем по месту нахождения модели
-	
-
-	//Находим позиции группы
-	
-	
-	
-	// const group_ids = await Shop.getAllGroupIds(db, group_id)
-	// where.push(`ig.group_id in (${group_ids.join(',')})`)
-	//where.push(`ig.group_id = :group_id`)
-	
-	const sort = await Shop.addWhereSamples(db, from, join, where, samples, hashs, partner)
-	let sortsel = []
-	
-	// if (!sort.length) {	
-	// 	//sortsel.push('min(CONCAT((so.ordain + 99), (wce.sheet_index + 99), (wce.row_index + 999))) as sortkey')
-	// 	//sort.push('sortkey')
-	// }
-	if (image) {
-		sort.push('SIGN(image.text) DESC, SIGN(cena.number) DESC, so.ordain, wce.sheet_index, wce.row_index')	
-	} else {
-		sort.push('SIGN(cena.number) DESC, so.ordain, wce.sheet_index, wce.row_index')	
-	}
-	
-	return {from, join, where, sort, sortsel}
+	const where = [`ig.group_id = ${group_id}`]
+	// Условия фильтруют позиции до группировки, включая цену партнёра.
+	await Shop.addWhereSamples(db, from, join, where, samples, hashs, partner)
+	const countSql = `SELECT count(distinct win.value_id)
+		FROM ${from.join(', ')} ${join.join(' ')}
+		WHERE ${where.join(' and ')}`
+	const keys = 'GROUP_CONCAT(DISTINCT win.key_id ORDER BY win.ordain)'
+	return {from, join, where, keys, sort: ['MIN(win.ordain)', 'win.value_id'], countSql}
 }
 // Shop.getWhereBySamplesSort = async (db, samples, hashs = [], partner = '') => {
 // 	//fulldef false значит без выборки ничего не показываем, partner нужен чтобы выборка по цене была по нужному ключу
