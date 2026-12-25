@@ -576,7 +576,6 @@ Consciousness.setCellType = async (db, cell, resolved) => {
 	let pruning = 0
 	let number = null
 	let value_id = null
-	let date = null
 	const text = cell.text
 	const scale = cell.scale
 
@@ -617,42 +616,20 @@ Consciousness.setCellType = async (db, cell, resolved) => {
 				// 	pruning = true
 				// }
 			}
-		} else if (type == 'date') {
-			date = new Date(text)
-			if (isNaN(date)) {
-				date = null
-				pruning = true
-			} else if (date.getFullYear() > 2037) {
-				date = null
-				pruning = true
-			}
 		} else if (type == 'value') {
 			const ref = resolved ?? (await resolveValues(db, [cell]))[0]
 			value_id = ref.entry.id
 			if (ref.pruning) pruning = true
 		}
 	}
-	return {...cell, value_id, number, date, pruning}
-	// await db.exec(`
-	// 	UPDATE sources_cells
-	// 	SET 
-	// 		value_id = :value_id,
-	// 		number = :number,
-	// 		date = :date,
-	// 		pruning = :pruning
-	// 	WHERE source_id = :source_id 
-	// 		and sheet_index = :sheet_index 
-	// 		and row_index = :row_index 
-	// 		and col_index = :col_index
-	// 		and multi_index = :multi_index
-	// `, {...cell, value_id, number, date, pruning})
+	return {...cell, value_id, number, pruning}
 }
 Consciousness.setListCellType = async (db, list) => {
 	//const sources_sheets = new BulkInserter(db.pool, 'sources_sheets', ['source_id', 'sheet_index', 'sheet_title']);
 	const sources_cells = new BulkInserter(
 		db.pool, 
 		'sources_cells', 
-		['source_id', 'sheet_index', 'row_index', 'col_index', 'multi_index', 'value_id', 'number', 'date', 'pruning'], // Ключевые колонки для WHERE
+		['source_id', 'sheet_index', 'row_index', 'col_index', 'multi_index', 'value_id', 'number', 'pruning'], // Ключевые колонки для WHERE
 		undefined, true
 	)
 	const refs = await resolveValues(db, list)
@@ -666,7 +643,6 @@ Consciousness.setListCellType = async (db, list) => {
 			data.multi_index,
 			data.value_id,
 			data.number,
-			data.date,
 			data.pruning
 		])
 	}
@@ -868,7 +844,6 @@ Consciousness.recalcTexts_byProp = async (db, prop_id, oldprop) => {
 		SET 
 			ce.value_id = null, 
 			ce.number = null, 
-			ce.date = null, 
 			ce.pruning = 0
 		WHERE co.prop_id = :prop_id
 			AND ce.source_id = co.source_id
@@ -880,7 +855,6 @@ Consciousness.recalcTexts_byProp = async (db, prop_id, oldprop) => {
 						-- AND (
 						-- 	ce.value_id IS NOT NULL 
 						-- 	OR ce.number IS NOT NULL 
-						-- 	OR ce.date IS NOT NULL 
 						-- )
 					)
 				)
@@ -922,12 +896,6 @@ Consciousness.recalcTexts_byProp = async (db, prop_id, oldprop) => {
 					(pr.type = 'number' 
 						${oldprop?.scale != prop?.scale ? '' : 'AND (ce.number IS NULL) '}
 					)
-				OR
-					(pr.type = 'date' 
-						AND (
-							ce.date IS NULL 
-						)
-					)
 					
 				)
 	`, {prop_id})
@@ -943,7 +911,6 @@ Consciousness.recalcTexts_bySource = async (db, source_id) => {
 		SET 
 			ce.value_id = null, 
 			ce.number = null, 
-			ce.date = null, 
 			ce.pruning = 0
 		WHERE ce.source_id = :source_id
 			AND ce.source_id = co.source_id
@@ -955,7 +922,6 @@ Consciousness.recalcTexts_bySource = async (db, source_id) => {
 						-- AND (
 						-- 	ce.value_id IS NOT NULL 
 						-- 	OR ce.number IS NOT NULL 
-						--	OR ce.date IS NOT NULL 
 						-- )
 					)
 				)
@@ -998,12 +964,6 @@ Consciousness.recalcTexts_bySource = async (db, source_id) => {
 							ce.number IS NULL 
 						)
 					)
-				OR
-					(pr.type = 'date' 
-						AND (
-							ce.date IS NULL 
-						)
-					)
 					
 				)
 	`, {source_id})	
@@ -1021,7 +981,6 @@ Consciousness.recalcTexts_bySheet = async (db, source_id, sheet_index) => {
 		SET 
 			ce.value_id = null, 
 			ce.number = null, 
-			ce.date = null, 
 			ce.pruning = 0
 		WHERE 
 			ce.source_id = :source_id and ce.sheet_index = :sheet_index
@@ -1034,7 +993,6 @@ Consciousness.recalcTexts_bySheet = async (db, source_id, sheet_index) => {
 						-- AND (
 						-- 	ce.value_id IS NOT NULL 
 						-- 	OR ce.number IS NOT NULL 
-						-- 	OR ce.date IS NOT NULL 
 						-- 	OR ce.pruning = 1
 						-- )
 					)
@@ -1076,12 +1034,6 @@ Consciousness.recalcTexts_bySheet = async (db, source_id, sheet_index) => {
 							ce.number IS NULL 
 						)
 					)
-				OR
-					(pr.type = 'date' 
-						AND (
-							ce.date IS NULL 
-						)
-					)
 					
 				)
 	`, {source_id, sheet_index})	
@@ -1099,7 +1051,6 @@ Consciousness.recalcTexts = async (db) => {
 		SET 
 			ce.value_id = null, 
 			ce.number = null, 
-			ce.date = null, 
 			ce.pruning = 0
 		WHERE ce.source_id = co.source_id
 			AND ce.col_index = co.col_index
@@ -1132,8 +1083,6 @@ Consciousness.recalcTexts = async (db) => {
 				(pr.type = 'value' AND ce.value_id IS NULL)
 				OR
 				(pr.type = 'number' AND ce.number IS NULL)
-				OR
-				(pr.type = 'date' AND ce.date IS NULL)
 			)
 	`)
 	await Consciousness.setListCellType(db, list)
@@ -1172,7 +1121,6 @@ Consciousness.recalcTexts = async (db) => {
 // 			UPDATE sources_cells ce, sources_cols co
 // 			SET ce.value_id = null,
 // 			ce.number = null,
-// 			ce.date = null
 // 			WHERE ce.source_id = co.source_id 
 // 			and ce.sheet_index = co.sheet_index 
 // 			and ce.col_index = co.col_index 
@@ -2733,22 +2681,9 @@ Consciousness.getSearch = (text) => {
 // 	`, {entity_id, key_id})
 
 
-// 	await db.exec(`DELETE t FROM sources_wdates t, sources_wcells wi 
 // 		WHERE 
 // 			wi.entity_id = :entity_id and wi.key_id = :key_id
 // 			and t.entity_id = wi.entity_id and t.key_id = wi.key_id and t.prop_id = wi.prop_id
-// 	`, {entity_id, key_id})
-// 	await db.exec(`
-// 		INSERT IGNORE INTO sources_wdates (
-// 			entity_id, key_id, prop_id, date, multi_index
-// 		)
-// 		SELECT 
-// 		 	wi.entity_id, wi.key_id, wi.prop_id, ce.date, ce.multi_index
-// 	 	FROM sources_wcells wi, sources_cells ce
-// 	 	WHERE 
-// 	 		wi.entity_id = :entity_id and wi.key_id = :key_id
-// 	 		and ce.source_id = wi.source_id and ce.sheet_index = wi.sheet_index and ce.row_index = wi.row_index and ce.col_index = wi.col_index
-// 	 		and ce.date is not null
 // 	`, {entity_id, key_id})
 	
 	
@@ -2776,10 +2711,9 @@ Consciousness.getSearch = (text) => {
 // 			LEFT JOIN sources_wnumbers wnum on (wnum.entity_id = win.entity_id and wnum.key_id = win.key_id and wnum.prop_id = win.prop_id)
 // 			LEFT JOIN sources_wvalues wval on (wval.entity_id = win.entity_id and wval.key_id = win.key_id and wval.prop_id = win.prop_id)
 // 			LEFT JOIN sources_wtexts wtxt on (wtxt.entity_id = win.entity_id and wtxt.key_id = win.key_id and wtxt.prop_id = win.prop_id)
-// 			LEFT JOIN sources_wdates wdate on (wdate.entity_id = win.entity_id and wdate.key_id = win.key_id and wdate.prop_id = win.prop_id)
 // 		WHERE 
 // 		win.entity_id = :entity_id and win.key_id = :key_id
-// 		and wnum.entity_id is null and wval.entity_id is null and wtxt.entity_id is null and wdate.entity_id is null
+// 		and wnum.entity_id is null and wval.entity_id is null and wtxt.entity_id is null
 // 	`, {entity_id, key_id})
 	
 // 	await db.commit()
@@ -2801,24 +2735,14 @@ Consciousness.insertWitems = async (db, items) => {
 }
 Consciousness.recalcWinner = async (db) => {
 	console.time('recalcWinner')
-	const conn = await db.pool.getConnection()
-	try {
-		await conn.beginTransaction()
+	await db.withTransaction(async tx => {
+		const conn = tx.pool
 		await conn.query(`DELETE FROM sources_wcells`)
-		await conn.query(`DELETE FROM sources_wdates`)
 		await conn.query(`DELETE FROM sources_wtexts`)
 		await conn.query(`DELETE FROM sources_wvalues`)
 		await conn.query(`DELETE FROM sources_wnumbers`)
 
 		await conn.query(`DELETE FROM sources_wprops`)
-		
-
-		
-		
-
-		// await conn.exec(`
-		// 	CREATE TABLE sources_wprops_temp AS SELECT * FROM sources_props;
-		// `)
 		await conn.query(`INSERT INTO sources_wprops SELECT * FROM sources_props`)
 		await conn.query(`
 			INSERT INTO sources_wcells (
@@ -2862,7 +2786,7 @@ Consciousness.recalcWinner = async (db) => {
 
 		 		and (ce.text is not null)
 
-		 	ORDER BY so.ordain, ce.sheet_index, ce.row_index, pr_col.ordain
+			ORDER BY so.ordain, so.source_id, ce.sheet_index, ce.row_index, ce.col_index
 		 	ON DUPLICATE KEY UPDATE
 	  			source_id = VALUES(source_id),
 	  			sheet_index = VALUES(sheet_index),
@@ -2911,20 +2835,6 @@ Consciousness.recalcWinner = async (db) => {
 		`)
 
 		
-		await conn.query(`
-			INSERT IGNORE INTO sources_wdates (
-				entity_id, key_id, 
-				prop_id, date, multi_index
-			)
-			SELECT 
-			 	wi.entity_id, wi.key_id, 
-			 	wi.prop_id, ce.date, ce.multi_index
-		 	FROM sources_wcells wi, sources_cells ce
-		 	WHERE 
-		 		ce.date is not null
-		 		and ce.source_id = wi.source_id and ce.sheet_index = wi.sheet_index and ce.row_index = wi.row_index and ce.col_index = wi.col_index
-		 		
-		`)
 
 		
 		await conn.query(`
@@ -2947,48 +2857,33 @@ Consciousness.recalcWinner = async (db) => {
 			DELETE win FROM sources_wcells win
 				LEFT JOIN sources_wnumbers wnum on (wnum.entity_id = win.entity_id and wnum.key_id = win.key_id and wnum.prop_id = win.prop_id)
 				LEFT JOIN sources_wtexts wtxt on (wtxt.entity_id = win.entity_id and wtxt.key_id = win.key_id and wtxt.prop_id = win.prop_id)
-				LEFT JOIN sources_wdates wdate on (wdate.entity_id = win.entity_id and wdate.key_id = win.key_id and wdate.prop_id = win.prop_id)
 				LEFT JOIN sources_wvalues wval on (wval.entity_id = win.entity_id and wval.key_id = win.key_id and wval.prop_id = win.prop_id)
 			WHERE 
-				wnum.entity_id is null and wval.entity_id is null and wtxt.entity_id is null and wdate.entity_id is null
+				wnum.entity_id is null and wval.entity_id is null and wtxt.entity_id is null
 		`)
-		// await conn.query(`
-		// 	DELETE win FROM sources_wcells win
-		// 		LEFT JOIN sources_wnumbers wnum on (wnum.entity_id = win.entity_id and wnum.key_id = win.key_id and wnum.prop_id = win.prop_id)
-		// 		LEFT JOIN sources_wtexts wtxt on (wtxt.entity_id = win.entity_id and wtxt.key_id = win.key_id and wtxt.prop_id = win.prop_id)
-		// 		LEFT JOIN sources_wdates wdate on (wdate.entity_id = win.entity_id and wdate.key_id = win.key_id and wdate.prop_id = win.prop_id)
-		// 		LEFT JOIN sources_wvalues wval on (wval.entity_id = win.entity_id and wval.key_id = win.key_id and wval.prop_id = win.prop_id)
-		// 		LEFT JOIN sources_values va on (va.value_id = wval.value_id)
-		// 	WHERE 
-		// 		(wnum.entity_id is null and wval.entity_id is null and wtxt.entity_id is null and wdate.entity_id is null)
-		// 		or 
-		// `)
-
-		await conn.query(`DELETE FROM sources_witems`)
-		await conn.commit()
-		const [items] = await conn.query(`
-			SELECT 
-				wi.entity_id,
-				wi.key_id, 
-				concat(GROUP_CONCAT(ce.text SEPARATOR '-'),"-",GROUP_CONCAT(distinct pr.prop_nick SEPARATOR '-')) as text
-			FROM 
-				sources_wcells wi, 
-				sources_cells ce, 
-				sources_props pr
-			WHERE 
-				pr.prop_id = wi.prop_id
-				and wi.source_id = ce.source_id
-				and wi.sheet_index = ce.sheet_index
-				and wi.row_index = ce.row_index
-				and wi.col_index = ce.col_index
-			GROUP BY wi.key_id
-		`)
-		console.timeLog('recalcWinner')
-		await Consciousness.insertWitems(db, items)
-		
-	} finally {
-		conn.release()
-	}
+	})
+	const [items] = await db.pool.query(`
+		SELECT
+			wi.entity_id,
+			wi.key_id,
+			concat(GROUP_CONCAT(ce.text SEPARATOR '-'),"-",GROUP_CONCAT(distinct pr.prop_nick SEPARATOR '-')) as text
+		FROM
+			sources_wcells wi,
+			sources_cells ce,
+			sources_props pr
+		WHERE
+			pr.prop_id = wi.prop_id
+			and wi.source_id = ce.source_id
+			and wi.sheet_index = ce.sheet_index
+			and wi.row_index = ce.row_index
+			and wi.col_index = ce.col_index
+		GROUP BY wi.key_id
+	`)
+	console.timeLog('recalcWinner')
+	await db.withTransaction(async tx => {
+		await tx.exec('DELETE FROM sources_witems')
+		await Consciousness.insertWitems(tx, items)
+	})
 	console.timeEnd('recalcWinner')
 }
 

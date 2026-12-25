@@ -160,16 +160,29 @@ Recalc.addPublicate(ShopAdmin.recalcChangeGroups)
 | recalcMulti, recalcTexts, setCellType | cols, props, cells.text, values | множественные cells, типизированные поля, признак pruning, новые values | Cells |
 | recalcKeyIndex → recalcRowsKeyId, insertItems | sheets, cols, rows, cells | sheets.key_index, rows.key_id, набор items | Items |
 | recalcRepresentSheet, recalcRepresentCol, recalcMaster | настройки видимости и источников, листы и строки | видимость sheets и cols, items.master | Prepare, Items |
-| [recalcWinner](Consciousness.js) | доступность источника, листа, колонки и свойства, items.master, координаты и порядок, cells и values | wprops, wcells, wvalues, wnumbers, wdates, wtexts | Winner |
+| [recalcWinner](Consciousness.js) | доступность источника, листа, колонки и свойства, items.master, координаты и порядок, cells и values | wprops, wcells, wvalues, wnumbers, wtexts | Winner |
 | конец recalcWinner → insertWitems | wcells, cells.text, props.prop_nick | witems, включая search | Search |
 | recalcAppear | ключевые ячейки листов, values, sources.date_content | appears, даты появления и исчезновения | Appear |
 | [Recalc](Recalc.js) | settings, таймер, счётчик процесса | даты в settings, запуск обработчиков и сброс кеша | Recalc, Publish |
 
 Порядок полной подготовки определён в [Sources.recalcAllChangesWithoutRowSearch](Sources.js)
 и повторяется в REST. Реализации операций находятся в [Consciousness.js](Consciousness.js).
-Победитель выбирается на `entity_id, key_id, prop_id` по очередности источника, листа, строки
-и свойства. После выбора заполняются типизированные таблицы и удаляются победители без значений.
-Перенос проверки пустоты до выбора может открыть значение из менее приоритетного источника.
+Для каждой тройки `entity_id, key_id, prop_id` побеждает последняя доступная ячейка
+в порядке `ordain, source_id, sheet_index, row_index, col_index`. В одной строке
+побеждает колонка с максимальным `col_index`. Отсутствующая ячейка (`null`) не участвует.
+Явная пустая строка или некорректное значение отменяет прежнее значение свойства.
+Ноль является числом. Победителя без пригодных значений удаляем после выбора, без возврата
+к предыдущему источнику.
+
+Типы свойств — `text`, `value`, `number`. Перед обновлением старой базы проверить
+`sources_props` и `sources_wprops` на тип `date`. Если такие свойства есть,
+сначала согласовать преобразование данных. Служебные даты загрузки сохраняются.
+
+Поиск может отставать от публикации. Старый индекс доступен до фиксации нового
+в отдельной транзакции. При ошибке записи индекса сохраняется предыдущий.
+Для поиска используем исходный текст победивших ячеек, включая `number` и `value`.
+Для сравнения с округлённым или сокращённым значением используем `sources_cells.text`,
+поскольку поисковые токены нормализованы.
 
 ## Входы в пересчёт
 

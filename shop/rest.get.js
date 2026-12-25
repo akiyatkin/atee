@@ -7,7 +7,6 @@ import docx from "@atee/docx"
 import Access from "/-controller/Access.js"
 //import search from "/-shop/search.html.js"
 //import cards from "/-shop/cards.html.js"
-import ddd from "/-words/date.html.js"
 import nicked from "@atee/nicked"
 import Rest from "@atee/rest"
 const rest = new Rest()
@@ -38,7 +37,7 @@ rest.addResponse('get-filter-prop-more-search', async view => {
 
 	const prop = await view.get('prop')
 	if (!~['more','column','secondary'].indexOf(prop.known)) return view.err('Нет доступа к свойству', 403)
-	if (!~['value','text','date','number',].indexOf(prop.type)) return view.err('Нет доступа к свойству', 403)
+	if (!~['value','text','number'].indexOf(prop.type)) return view.err('Нет доступа к свойству', 403)
 	const prop_id = prop?.prop_id
 	
 	const {group_id} = await view.get('group#required')

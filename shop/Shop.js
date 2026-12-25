@@ -735,8 +735,6 @@ Shop.getSomeTitles = async (db, item, prop_nick) => {
 		if (prop.type == 'value') {
 			const value = await Shop.getValueByNick(db, nick)
 			res.push(value?.value_title || nick)
-		} else if (prop.type == 'date') {
-			res.push(ddd.ai(nick))
 		} else { //text, number
 			res.push(nick)
 		}
@@ -751,8 +749,6 @@ Shop.getSomeTitle = async (db, item, prop_nick) => {
 		if (prop.type == 'value') {
 			const value = await Shop.getValueByNick(db, nick)
 			res.push(value?.value_title || nick)
-		} else if (prop.type == 'date') {
-			res.push(ddd.ai(nick))
 		} else { //text, number
 			res.push(nick)
 		}
@@ -876,22 +872,20 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 			pr.prop_nick,
 			val.value_nick,
 			wnum.number,
-			wtxt.text, 
-			wdate.date
+			wtxt.text
 
 		FROM sources_wcells win FORCE INDEX (PRIMARY)
 			LEFT JOIN sources_wprops pr on (pr.prop_id = win.prop_id)
 			LEFT JOIN sources_wnumbers wnum on (wnum.entity_id = win.entity_id and wnum.key_id = win.key_id and wnum.prop_id = win.prop_id)
 			LEFT JOIN sources_wvalues wval on (wval.entity_id = win.entity_id and wval.key_id = win.key_id and wval.prop_id = win.prop_id)
 			LEFT JOIN sources_wtexts wtxt on (wtxt.entity_id = win.entity_id and wtxt.key_id = win.key_id and wtxt.prop_id = win.prop_id)
-			LEFT JOIN sources_wdates wdate on (wdate.entity_id = win.entity_id and wdate.key_id = win.key_id and wdate.prop_id = win.prop_id)
 			LEFT JOIN sources_values val on (val.value_id = wval.value_id)
 		WHERE win.entity_id = ${bind.brendart_prop_id} and win.key_id in (${moditems_ids.map(row => row.key_ids).join(',')})
 		-- and (val.value_id is null or val.value_nick != '')
 		-- and (pr.type != 'value' or (val.value_id is not null and val.value_nick != ''))
 		
 		${props.length ? 'and pr.prop_nick in ("' + props.join('","') + '")' : 'and (pr.known != "system"' + checkcost + ')'}
-		order by pr.ordain, wdate.multi_index, wnum.multi_index, wval.multi_index, wtxt.multi_index
+		order by pr.ordain, wnum.multi_index, wval.multi_index, wtxt.multi_index
 	`))
 
 	const models = Object.groupBy(itemprops, row => key_id_to_model_id[row.key_id])
@@ -914,7 +908,7 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 			const item = items[key_id] = {}
 			for (const prop_id in iprops) {
 				const prop = iprops[prop_id]
-				item[prop.prop_nick] = prop.vals.map(val => val.value_nick ?? val.date ?? val.number ?? val.text)
+				item[prop.prop_nick] = prop.vals.map(val => val.value_nick ?? val.number ?? val.text)
 			}
 		}
 		//Если проверяется доступ по группам, то и группы можно сразу взять
@@ -988,9 +982,6 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 			
 			if (prop.type == 'number') {
 				model.recap[prop_nick] = model.recap[prop_nick].map(number => Number(number))
-			}
-			if (prop.type == 'date') {
-				model.recap[prop_nick] = model.recap[prop_nick].map(strdate => Math.round(new Date(strdate).getTime() / 1000))
 			}
 			if (prop.type == 'number') { //Сортировка латиницы отличается от русского v-в разные места
 				model.recap[prop_nick].sort((a, b) => a - b)
@@ -1412,15 +1403,6 @@ Shop.getPlopsWithPropsNoMultiByMd = async (db, group_id, samples = [{}], hashs =
 				)
 				LEFT JOIN sources_values valopa${i} on (valopa${i}.value_id = opa${i}.value_id)
 			`)
-		} else if (prop.type == 'date') {
-			join2.push(`
-				LEFT JOIN sources_wdates opa${i} on (
-					opa${i}.key_id = win.key_id 
-					and opa${i}.entity_id = win.entity_id 
-					and opa${i}.prop_id = ${prop_id}
-					and opa${i}.multi_index = 0
-				)
-			`)
 		}
 	}
 	const propc = await Shop.getPropByNick(db, partner.cost_nick || 'cena')
@@ -1435,8 +1417,6 @@ Shop.getPlopsWithPropsNoMultiByMd = async (db, group_id, samples = [{}], hashs =
 			cols2.push(`valopa${i}.value_nick as '${prop_nick}_nick'`)
 		} else if (prop.type == 'number') {
 			cols2.push(`opa${i}.number as '${prop_nick}_nick'`)
-		} else if (prop.type == 'date') {
-			cols2.push(`opa${i}.date as '${prop_nick}_nick'`)
 		}
 	}
 	for (const prop_nick of titles) {
@@ -1450,8 +1430,6 @@ Shop.getPlopsWithPropsNoMultiByMd = async (db, group_id, samples = [{}], hashs =
 			cols2.push(`opa${i}.number as '${prop_nick}_title'`)
 		} else if (prop.type == 'text') {
 			cols2.push(`opa${i}.text as '${prop_nick}_title'`)
-		} else if (prop.type == 'date') {
-			cols2.push(`opa${i}.date as '${prop_nick}_title'`)
 		}
 	}
 	

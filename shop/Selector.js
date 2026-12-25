@@ -623,8 +623,6 @@ class Selector {
 		const nick = item[prop_nick][0]
 		if (prop.type == 'value') {
 			return ps.values[nick]?.value_title
-		} else if (prop.type == 'date') {
-			return ddd.ai(nick)
 		} else if (prop.type == 'number') {
 			return nick / 10 ** (prop.scale || 0)
 		} else { //text
@@ -639,8 +637,6 @@ class Selector {
 		const titles = item[prop_nick].map(nick => {
 			if (prop.type == 'value') {
 				return ps.values[nick]?.value_title
-			} else if (prop.type == 'date') {
-				return nick
 			} else if (prop.type == 'number') {
 				return nick / 10 ** prop.scale
 			} else { //text

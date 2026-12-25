@@ -3,7 +3,6 @@ import cost from "/-words/cost.js"
 import addget from '/-sources/addget.js'
 import unique from "/-nicked/unique.js"
 import Ecommerce from '/-shop/Ecommerce.js'
-import ddd from "/-words/date.html.js"
 const cards = {}
 export default cards
 
@@ -221,8 +220,6 @@ cards.getSomeTitle = (data, item, prop_nick) => {
 	// const prop = data.props[prop_nick]
 	// if (prop.type == 'value') {
 	// 	return cards.getValueTitleByNick(data, first)
-	// } else if (prop.type == 'date') {
-	// 	return ddd.ai(first)
 	// } else if (prop.type == 'number') {
 	// 	return first / 10 ** prop.scale
 	// } else { //text
@@ -233,8 +230,6 @@ cards.getTitleByNick = (data, prop_nick, first) => {
 	const prop = data.props[prop_nick]
 	if (prop.type == 'value') {
 		return cards.getValueTitleByNick(data, first)
-	} else if (prop.type == 'date') {
-		return ddd.ai(first)
 	} else if (prop.type == 'number') {
 		return first / 10 ** prop.scale
 	} else { //text
@@ -249,8 +244,6 @@ cards.getSomeTitles = (data, item, prop_nick) => {
 		if (prop.type == 'value') {
 			//console.log(nick, prop, item)
 			return cards.getValueTitleByNick(data, nick)
-		} else if (prop.type == 'date') {
-			return ddd.ai(nick)
 		} else if (prop.type == 'number') {
 			return nick / 10 ** (prop.scale || 0)
 		} else { //text

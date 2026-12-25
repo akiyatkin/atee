@@ -2068,7 +2068,6 @@ ShopAdmin.getItems = async (db, key_ids) => {
 			pr.scale,
 			va.value_title, 
 			wn.number,
-			wd.date,
 			
 			CASE
 			 	WHEN LENGTH(wt.text) <= 31 THEN REGEXP_REPLACE(wt.text, '<[^>]+>', ' ')
@@ -2086,7 +2085,6 @@ ShopAdmin.getItems = async (db, key_ids) => {
 			left join sources_values va on (va.value_id = wv.value_id) 
 			left join sources_wnumbers wn on (wn.entity_id = win.entity_id and wn.key_id = win.key_id and wn.prop_id = win.prop_id)
 			left join sources_wtexts wt on (wt.entity_id = win.entity_id and wt.key_id = win.key_id and wt.prop_id = win.prop_id)
-			left join sources_wdates wd on (wd.entity_id = win.entity_id and wd.key_id = win.key_id and wd.prop_id = win.prop_id)
 			
 		WHERE win.entity_id = ${bind.brendart_prop_id}
 			and pr.prop_id = win.prop_id
@@ -2104,8 +2102,6 @@ ShopAdmin.getItems = async (db, key_ids) => {
 				more[prop_id] = more[prop_id].map(row => row.number / 10 ** row.scale).join(', ')
 			} else if (more[prop_id][0].value_title !== null) {
 				more[prop_id] = more[prop_id].map(row => row.value_title).join(', ')
-			} else if (more[prop_id][0].date !== null) {
-				more[prop_id] = more[prop_id].map(row => row.date).join(', ')
 			} else {
 				more[prop_id] = more[prop_id].map(row => row.text).join(', ')
 			}

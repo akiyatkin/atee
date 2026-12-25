@@ -318,7 +318,6 @@ rest.addAction('prop', ['admin'], async view => {
 		SELECT co.prop_id, ce.text, count(ce.text) as count, 
 			ce.pruning + 0 as pruning, 
 			-- max(ce.represent) + 0 as represent, 
-			ce.date, 
 			ce.number, ce.value_id, va.value_title, va.value_nick
 		FROM sources_cols co, sources_cells ce
 			LEFT JOIN sources_values va on va.value_id = ce.value_id
@@ -524,7 +523,6 @@ rest.addAction('disappear-table', ['admin'], async view => {
 // 	let cells = await db.all(`
 // 		SELECT
 // 			ce.number, 
-// 			ce.date, 
 // 			ce.text,
 			
 // 			ce.sheet_index,
@@ -603,7 +601,6 @@ rest.addAction('disappear-table', ['admin'], async view => {
 // 	const list = view.data.list = await db.all(`
 // 		SELECT
 // 			ce.number, 
-// 			ce.date, 
 // 			va.value_title as value, 
 // 			co.prop_id, 
 // 			ro.key_id
@@ -628,7 +625,7 @@ rest.addAction('disappear-table', ['admin'], async view => {
 // 			and ce.row_index = ro.row_index
 // 			and ce.col_index = co.col_index
 // 			and ce.winner = 1
-// 			and (ce.number is not null or ce.value_id is not null or ce.date is not null)
+// 			and (ce.number is not null or ce.value_id is not null)
 // 		ORDER BY so.ordain, sh.sheet_index, ro.row_index, ce.multi_index
 // 	`, {entity_id})
 

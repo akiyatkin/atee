@@ -44,7 +44,6 @@ rest.TABLES = [
 	'sources_synonyms',
 	'sources_values',
 	'sources_wcells',
-	'sources_wdates',
 	'sources_wnumbers',
 	'sources_wprops',
 	'sources_wtexts',
@@ -154,7 +153,7 @@ rest.addArgument('scale', ['tint#unsigned'], (view, val) => {
 rest.addVariable('scale#required', ['scale', 'required'])
 
 rest.addArgument('type', (view, type) => {
-	if (~['date','text','value','number'].indexOf(type)) return type
+	if (~['text','value','number'].indexOf(type)) return type
 	return null
 })
 rest.addVariable('type#required', ['type', 'required'])

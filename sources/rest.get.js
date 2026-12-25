@@ -338,11 +338,6 @@ rest.addAction('get-prop-type-search', ['admin'], async view => {
 			'right':''
 		},
 		{
-			'left':'date',
-			'type':'date',
-			'right':''
-		},
-		{
 			'left':'value',
 			'type':'value',
 			'right':''
@@ -353,7 +348,7 @@ rest.addAction('get-prop-type-search', ['admin'], async view => {
 			'right':''
 		}
 	]
-	view.ans.count = 4
+	view.ans.count = view.ans.list.length
 	return view.ret()
 })
 rest.addAction('get-inter-prop-search', ['admin'], async view => {

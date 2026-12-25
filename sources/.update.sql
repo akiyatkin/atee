@@ -40,7 +40,6 @@ CREATE TABLE IF NOT EXISTS `sources_cells` (
   `multi_index` smallint(5) unsigned NOT NULL DEFAULT 0,
   `value_id` int(10) unsigned DEFAULT NULL,
   `number` int(10) DEFAULT NULL,
-  `date` datetime DEFAULT NULL,
   `text` mediumtext CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci DEFAULT NULL,
   `pruning` bit(1) NOT NULL DEFAULT b'0',
   PRIMARY KEY (`source_id`,`sheet_index`,`row_index`,`col_index`,`multi_index`) USING BTREE,
@@ -118,7 +117,7 @@ CREATE TABLE IF NOT EXISTS `sources_props` (
   `prop_id` smallint(5) unsigned NOT NULL AUTO_INCREMENT,
   `prop_title` varchar(127) NOT NULL COMMENT 'Ограничение по длине, иначе дизайн неуправляемый.',
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
-  `type` enum('text','value','date','number') NOT NULL DEFAULT 'text',
+  `type` enum('text','value','number') NOT NULL DEFAULT 'text',
   `known` enum('system','more','column','secondary') NOT NULL DEFAULT 'more' COMMENT 'system показывается в админке shop, чтобы настроить группы, но не показывается нигде в интерфейсе даже в json',
   `scale` tinyint(4) NOT NULL DEFAULT 0 COMMENT 'Точность сколько знаков после запятой хранится в целом значении. 127 максимум',
   `multi` bit(1) NOT NULL DEFAULT b'0',
@@ -273,20 +272,6 @@ CREATE TABLE IF NOT EXISTS `sources_wcells` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for table sources_wdates
-CREATE TABLE IF NOT EXISTS `sources_wdates` (
-  `entity_id` smallint(5) unsigned NOT NULL,
-  `key_id` int(10) unsigned NOT NULL,
-  `prop_id` smallint(5) unsigned NOT NULL,
-  `date` datetime NOT NULL,
-  `multi_index` smallint(5) unsigned NOT NULL,
-  PRIMARY KEY (`entity_id`,`key_id`,`prop_id`,`date`) USING BTREE,
-  KEY `FK_sources_wdates_sources_props_2` (`prop_id`),
-  KEY `FK_sources_wdates_sources_values` (`key_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC;
-
--- Data exporting was unselected.
-
 -- Dumping structure for table sources_witems
 CREATE TABLE IF NOT EXISTS `sources_witems` (
   `entity_id` smallint(5) unsigned NOT NULL,
@@ -320,7 +305,7 @@ CREATE TABLE IF NOT EXISTS `sources_wprops` (
   `prop_id` smallint(5) unsigned NOT NULL AUTO_INCREMENT,
   `prop_title` varchar(127) NOT NULL COMMENT 'Ограничение по длине, иначе дизайн неуправляемый.',
   `prop_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
-  `type` enum('text','value','date','number') NOT NULL DEFAULT 'text',
+  `type` enum('text','value','number') NOT NULL DEFAULT 'text',
   `known` enum('system','more','column','secondary') NOT NULL DEFAULT 'more' COMMENT 'system показывается в админке shop, чтобы настроить группы, но не показывается нигде в интерфейсе даже в json',
   `scale` tinyint(4) NOT NULL DEFAULT 0 COMMENT 'Точность сколько знаков после запятой хранится в целом значении. 127 максимум',
   `multi` bit(1) NOT NULL DEFAULT b'0',
