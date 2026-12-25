@@ -930,7 +930,7 @@ rest.addAction('set-source-entity-reset', ['admin','checkrecalc'], async view =>
 
 		// await Consciousness.recalcRepresentSheet(db)
 		// await Consciousness.recalcRepresentCol(db)
-		//await Consciousness.recalcMaster(db)
+		await Consciousness.recalcMaster(db)
 		return
 		
 		
@@ -962,7 +962,7 @@ rest.addAction('set-sheet-entity-reset', ['admin','checkrecalc'], async view => 
 
 		// await Consciousness.recalcRepresentSheet(db)
 		// await Consciousness.recalcRepresentCol(db)
-		//await Consciousness.recalcMaster(db)
+		await Consciousness.recalcMaster(db)
 		return
 		
 		
@@ -1003,7 +1003,7 @@ rest.addAction('set-sheet-title', ['admin','checkrecalc'], async view => { //ÐŸÐ
 
 		await Consciousness.recalcRepresentSheet(db)
 		await Consciousness.recalcRepresentCol(db)
-		//await Consciousness.recalcMaster(db)
+		await Consciousness.recalcMaster(db)
 		return
 		
 		

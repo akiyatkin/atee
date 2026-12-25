@@ -653,8 +653,7 @@ Consciousness.setListCellType = async (db, list) => {
 		db.pool, 
 		'sources_cells', 
 		['source_id', 'sheet_index', 'row_index', 'col_index', 'multi_index', 'value_id', 'number', 'date', 'pruning'], // Ключевые колонки для WHERE
-		100, 
-		true
+		undefined, true
 	)
 	const refs = await resolveValues(db, list)
 	for (const [index, cell] of list.entries()) {
@@ -1336,28 +1335,21 @@ Consciousness.insertItems_bySheet = async (db, source_id, sheet_index) => {
 	// 		and so.master = 1
 	// `)
 }
-Consciousness.recalcMaster = async (db) => {
-	await db.exec(`
-		UPDATE sources_items it
-		SET it.master = 0
-	`)
-	await db.exec(`
-		UPDATE 
-			sources_items it, 
-			sources_rows ro, 
-			sources_sheets sh, 
-			sources_sources so
-		SET it.master = 1
-		WHERE
-			it.key_id = ro.key_id
-			and it.entity_id = sh.entity_id
-			and sh.source_id = ro.source_id
-			and sh.sheet_index = ro.sheet_index
-			and so.source_id = sh.source_id
-			and so.master = 1 and so.load_valid = 1
-	`)
-	
-}
+// Допуск проверяется по исходному ключу до выбора победителя среди источников.
+const updateMaster = `
+	UPDATE sources_items it
+	SET it.master = EXISTS (
+		SELECT 1 FROM sources_rows ro
+		STRAIGHT_JOIN sources_sheets sh USING (source_id, sheet_index)
+		STRAIGHT_JOIN sources_sources so USING (source_id)
+		STRAIGHT_JOIN sources_cols co ON co.source_id = sh.source_id
+			AND co.sheet_index = sh.sheet_index AND co.col_index = sh.key_index
+		WHERE ro.key_id = it.key_id AND sh.entity_id = it.entity_id
+			AND so.master = 1 AND so.load_valid = 1 AND so.represent_source = 1
+			AND sh.represent_sheet = 1 AND co.represent_col = 1
+	)
+`
+Consciousness.recalcMaster = db => db.exec(updateMaster)
 Consciousness.recalcMaster_bySource = async (db, source_id, keys) => {
 	// При смене настроек и очистке старый набор ключей неизвестен.
 	if (!Array.isArray(keys)) return Consciousness.recalcMaster(db)
@@ -1368,17 +1360,8 @@ Consciousness.recalcMaster_bySource = async (db, source_id, keys) => {
 	}
 	for (const [entity, ids] of groups) {
 		for (let i = 0; i < ids.length; i += 500) {
-			await db.pool.query(`
-				UPDATE sources_items it
-				SET it.master = EXISTS (
-					SELECT 1 FROM sources_rows ro
-					STRAIGHT_JOIN sources_sheets sh USING (source_id, sheet_index)
-					STRAIGHT_JOIN sources_sources so USING (source_id)
-					WHERE ro.key_id = it.key_id AND sh.entity_id = it.entity_id
-						AND so.master = 1 AND so.load_valid = 1
-				)
-				WHERE it.entity_id = ? AND it.key_id IN (?)
-			`, [entity, ids.slice(i, i + 500)])
+			await db.pool.query(updateMaster + ' WHERE it.entity_id = ? AND it.key_id IN (?)',
+				[entity, ids.slice(i, i + 500)])
 		}
 	}
 }

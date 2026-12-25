@@ -1,58 +1,49 @@
 class BulkInserter {
-	constructor(connpool, tableName, columns, batchSize = 100, onDuplicateUpdate = false) {
-		this.tableName = tableName;
-		this.columns = columns;
-		this.batchSize = batchSize;
-		this.buffer = [];
-		this.connpool = connpool;
-		this.onDuplicateUpdate = onDuplicateUpdate;
-	}
-	
-	// Добавление данных в буфер
-	insert(data) {
-		this.buffer.push(data);
-		
-		// Если буфер заполнен, выполняем вставку
-		if (this.buffer.length >= this.batchSize) {
-			return this.flush();
+	constructor(connpool, tableName, columns, batchSize = 500, onDuplicateUpdate = false) {
+		this.connpool = connpool
+		this.batchSize = batchSize
+		this.buffer = []
+		this.sql = 'INSERT INTO ' + tableName + ' (`' + columns.join('`, `') + '`) VALUES ?'
+		if (onDuplicateUpdate) {
+			this.sql += ' ON DUPLICATE KEY UPDATE ' + columns
+				.map(column => `\`${column}\` = VALUES(\`${column}\`)`).join(', ')
 		}
-		
-		return Promise.resolve();
+		this.headerBytes = Buffer.byteLength(this.sql) + 8
+		this.bytes = this.headerBytes
 	}
-	
-	// Принудительная вставка оставшихся данных
-	async flush() {
-		if (this.buffer.length === 0) {
-			return;
+
+	async insert(data) {
+		if (!this.limit) {
+			const [[{limitBytes}]] = await this.connpool.query('SELECT @@max_allowed_packet AS limitBytes')
+			this.limit = Number(limitBytes)
 		}
-		
-		try {
-			const columnsStr = '`' + this.columns.join('`, `') + '`';
-			
-			// Базовый SQL для вставки с плейсхолдером VALUES ?
-			let sql = `INSERT INTO ${this.tableName} (${columnsStr}) VALUES ?`;
-			
-			// Добавляем ON DUPLICATE KEY UPDATE если нужно
-			if (this.onDuplicateUpdate) {
-				const updateClause = this.columns
-					.map(column => `\`${column}\` = VALUES(\`${column}\`)`)
-					.join(', ');
-				sql += ` ON DUPLICATE KEY UPDATE ${updateClause}`;
+		// Верхняя оценка с кавычками, разделителями и экранированием mysql2.
+		let bytes = 4
+		for (const value of data) {
+			if (typeof value === 'string') bytes += 4 + 3 * value.length
+			else if (Buffer.isBuffer(value)) bytes += 5 + 2 * value.length
+			else bytes += 32
+		}
+		if (this.bytes + bytes > this.limit) {
+			await this.flush()
+			if (this.headerBytes + bytes > this.limit) {
+				const sql = this.connpool.format(this.sql, [[data]])
+				if (Buffer.byteLength(sql) + 5 > this.limit) {
+					throw new RangeError('Одна запись превышает max_allowed_packet')
+				}
 			}
-			
-			// Преобразуем буфер в формат для плейсхолдера VALUES ?
-			const values = [this.buffer];
-			
-			await this.connpool.query(sql, values);
-			
-			// Очищаем буфер
-			this.buffer = [];
-			
-		} catch (err) {
-			console.error('Ошибка при массовой вставке:', err);
-			throw err;
 		}
+		this.buffer.push(data)
+		this.bytes += bytes
+		if (this.buffer.length >= this.batchSize) await this.flush()
+	}
+
+	async flush() {
+		if (!this.buffer.length) return
+		await this.connpool.query(this.sql, [this.buffer])
+		this.buffer = []
+		this.bytes = this.headerBytes
 	}
 }
 
-export default BulkInserter;
+export default BulkInserter

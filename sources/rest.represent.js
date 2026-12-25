@@ -530,7 +530,7 @@ rest.addAction('set-represent_sheet', ['admin','checkrecalc','setaccess'], async
 
 		await Consciousness.recalcRepresentSheet_bySheet(db, sheet.source_id, sheet.sheet_index)
 		//await Consciousness.recalcRepresentCol(db)
-		//await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
+		await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
 		return
 		
 		
@@ -787,7 +787,7 @@ rest.addAction('set-represent_col', ['admin'], async view => {
 		// await Consciousness.insertItems(db)		
 		//await Consciousness.recalcRepresentSheet(db)
 		await Consciousness.recalcRepresentCol_bySource(db, sheet.source_id)
-		//await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
+		await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
 		return
 
 		
