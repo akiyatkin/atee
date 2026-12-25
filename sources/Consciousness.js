@@ -2808,7 +2808,7 @@ Consciousness.recalcWinner = async (db) => {
 			 	wi.prop_id, 
 			 	ce.value_id, 
 			 	ce.multi_index
-		 	FROM sources_wcells wi, sources_cells ce, sources_values va
+			FROM sources_wcells wi FORCE INDEX (PRIMARY), sources_cells ce, sources_values va
 		 	WHERE 
 		 		va.value_id = ce.value_id
 		 		and va.value_nick != ''
@@ -2827,7 +2827,9 @@ Consciousness.recalcWinner = async (db) => {
 			 	wi.entity_id, wi.key_id, 
 			 	wi.prop_id, ce.number, 
 			 	ce.multi_index
-		 	FROM sources_wcells wi, sources_cells ce
+			FROM sources_wcells wi FORCE INDEX (PRIMARY)
+			STRAIGHT_JOIN sources_props pr ON pr.prop_id=wi.prop_id AND pr.type='number'
+			STRAIGHT_JOIN sources_cells ce
 		 	WHERE 
 		 		ce.number is not null
 		 		and ce.source_id = wi.source_id and ce.sheet_index = wi.sheet_index and ce.row_index = wi.row_index and ce.col_index = wi.col_index
@@ -2845,7 +2847,9 @@ Consciousness.recalcWinner = async (db) => {
 			SELECT 
 			 	wi.entity_id, wi.key_id, 
 			 	wi.prop_id, ce.text, ce.multi_index
-		 	FROM sources_wcells wi, sources_cells ce, sources_props pr
+			FROM sources_wcells wi FORCE INDEX (PRIMARY)
+			STRAIGHT_JOIN sources_props pr
+			STRAIGHT_JOIN sources_cells ce
 		 	WHERE 
 		 		pr.type = 'text'
 		 		and ce.text != ''
