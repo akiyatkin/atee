@@ -1710,10 +1710,17 @@ Shop.getmd = async (db, origm, query = '', hashs = []) => {
 	return md
 }
 
-Shop.getFilterConf = async (db, prop_nick, group, md, partner) => {
+Shop.getNumberRange = (db, visitor, {from, join, where}, prop_id) => {
+	const sql = `SELECT max(win.number) as max, min(win.number) as min
+		FROM ${from.join(', ')} ${join.join(' ')}
+		WHERE ${where.join(' and ')} and win.prop_id = ${prop_id}`
+	const load = () => db.fetch(sql)
+	return visitor ? visitor.relate(Shop.getNumberRange).once(sql, load) : load()
+}
+
+Shop.getFilterConf = async (db, prop_nick, group, md, partner, visitor) => {
 
 	const prop = await Shop.getPropByNick(db, prop_nick)
-	const bind = await Shop.getBind(db)
 	const prop_id = prop.prop_id
 	const group_id = group.group_id
 	if (!~['value','number'].indexOf(prop.type)) return false
@@ -1723,10 +1730,9 @@ Shop.getFilterConf = async (db, prop_nick, group, md, partner) => {
 	
 	const mget = {...md.mget}
 	delete mget[prop_nick]
-	const nmd = {m: Shop.makemark(mget).join(':'), mget, query: md.query, hashs: md.hashs}
 	
-	const wnumbers_where = await Shop.getWhereByGroupIndexWin(db, group_id, [mget], md.hashs, partner, 'sources_wnumbers')
-	const wvalues_where = await Shop.getWhereByGroupIndexWin(db, group_id, [mget], md.hashs, partner, 'sources_wvalues')
+	const table = prop.type == 'number' ? 'sources_wnumbers' : 'sources_wvalues'
+	const condition = await Shop.getWhereByGroupIndexWin(db, group_id, [mget], md.hashs, partner, table)
 
 	const filter = {
 		singlechoice: prop.singlechoice,
@@ -1741,16 +1747,7 @@ Shop.getFilterConf = async (db, prop_nick, group, md, partner) => {
 
 	if (filter.tpl == 'slider') {
 		if (prop.type != 'number') return false
-		const row = await db.fetch(`
-			SELECT min(win.number) as min, max(win.number) as max
-			FROM 
-				${wnumbers_where.from.join(', ')}
-				${wnumbers_where.join.join(' ')}
-			WHERE 
-				${wnumbers_where.where.join(' and ')}
-				and win.prop_id = ${prop_id}
-			ORDER BY win.number
-		`)
+		const row = await Shop.getNumberRange(db, visitor, condition, prop_id)
 		if (row.min === row.max) return false
 		filter.min = Number(row.min)
 		filter.max = Number(row.max)
@@ -1784,10 +1781,10 @@ Shop.getFilterConf = async (db, prop_nick, group, md, partner) => {
 			SELECT distinct va.value_nick
 			FROM 
 				sources_values va,
-				${wvalues_where.from.join(', ')} 
-				${wvalues_where.join.join(' ')}
+				${condition.from.join(', ')}
+				${condition.join.join(' ')}
 			WHERE 
-				${wvalues_where.where.join(' and ')}
+				${condition.where.join(' and ')}
 				and win.prop_id = ${prop_id}
 				and va.value_id = win.value_id
 			ORDER BY va.value_title
@@ -1797,10 +1794,10 @@ Shop.getFilterConf = async (db, prop_nick, group, md, partner) => {
 		filter.values = await db.colAll(`
 			SELECT distinct win.number
 			FROM 
-				${wnumbers_where.from.join(', ')} 
-				${wnumbers_where.join.join(' ')}
+				${condition.from.join(', ')}
+				${condition.join.join(' ')}
 			WHERE 
-				${wnumbers_where.where.join(' and ')}
+				${condition.where.join(' and ')}
 				and win.prop_id = ${prop_id}
 			ORDER BY win.number
 			LIMIT ${limit}

@@ -152,14 +152,14 @@ rest.addResponse('get-search-filters', async view => {
 		const filters = []
 
 		for (const prop_nick of group.filters) {
-			const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner)
+			const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner, view.visitor)
 			if (!filter) continue
 			filters.push(filter)
 		}
 
 		for (const prop_nick in md.mget) {
 			if (~group.filters.indexOf(prop_nick)) continue
-			const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner)
+			const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner, view.visitor)
 			if (!filter) continue
 			filters.push(filter)
 		}
@@ -509,27 +509,25 @@ rest.addResponse('get-search-list', async (view) => {
 	const result = await cachedCatalog('list', group, md, partner, pageKey, async () => {
 		const data = {}
 		const {from, join, where, sort, keys, countSql} = await Shop.getWhereByGroupIndexSort(db, group.group_id, [md.mget], md.hashs, partner)
-		const modcount = await db.col(countSql)
 		const countonpage = count || conf.limit
-
-		let last = modcount <= countonpage ? 1 : Math.ceil(modcount / countonpage)
-		if (p > last) p = last
-		const pagination = {
-			last: last,
-			page: last < p ? last + 1 : p
-		}
-		const start = (p - 1) * countonpage
-
-		const moditem_ids = await db.all(`
+		const first = p === 1
+		const select = start => db.all(`
 			SELECT
 				win.value_id,
-				${keys} as key_ids
+				${keys} as key_ids${first ? ', COUNT(*) OVER() AS modcount' : ''}
 			FROM ${from.join(', ')} ${join.join(' ')}
 			WHERE ${where.join(' and ')}
 			GROUP BY win.value_id
 			ORDER BY ${sort.join(',')}
 			LIMIT ${start}, ${countonpage}
 		`)
+
+		// Later pages need the total before clamping an out-of-range offset.
+		let moditem_ids = first ? await select(0) : []
+		const modcount = first ? moditem_ids[0]?.modcount ?? 0 : await db.col(countSql)
+		const last = Math.max(1, Math.ceil(modcount / countonpage))
+		const pagination = {last, page: Math.min(p, last)}
+		if (!first && modcount) moditem_ids = await select((pagination.page - 1) * countonpage)
 
 		const props = unique([
 			'art',
@@ -560,18 +558,10 @@ rest.addResponse('get-search-list', async (view) => {
 			if (!~group.filter_nicks.indexOf('cena')) return {max:0, min:0}
 			const withoutcostget = {...md.mget}
 			delete withoutcostget.cena
-			const {from, join, where, sort} = await Shop.getWhereByGroupIndexWin(db, group.group_id, [withoutcostget], md.hashs, partner, 'sources_wnumbers')
+			const condition = await Shop.getWhereByGroupIndexWin(db, group.group_id, [withoutcostget], md.hashs, partner, 'sources_wnumbers')
 			const prop = await Shop.getPropByNick(db, 'cena')
 			if (!prop) return {max:0, min:0}
-			const row = await db.fetch(`
-				SELECT max(win.number) as max, min(win.number) as min
-				FROM ${from.join(', ')} ${join.join(' ')}
-				WHERE ${where.join(' and ')}
-				and win.prop_id = ${prop.prop_id}
-			`)
-			// row.max = Number(row.max)
-			// row.min = Number(row.min)
-			return row
+			return Shop.getNumberRange(db, view.visitor, condition, prop.prop_id)
 		})();
 
 		Shop.reduce(data.groups, ['group_title','category', 'filter_nicks'])
