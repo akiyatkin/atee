@@ -1,5 +1,4 @@
 import { router, readTextStream, loadJSON, loadTEXT } from './router.js'
-import { sitemapGuard } from './sitemapGuard.js'
 import { GUARD_STATUS, hasGuardParams, hasGuardCookie, guardSetCookie, challengeHTML } from './pageGuard.js'
 import http from 'node:http'
 import fs from 'fs/promises'
@@ -15,13 +14,6 @@ import config from '@atee/config'
 import Visitor from '/-controller/Visitor.js'
 
 const conf = await config('controller')
-
-const allowPage = sitemapGuard(async () => {
-	const src = typeof conf.sitemapBots === 'string' ? conf.sitemapBots : '/-sitemap/get-data'
-	const {data, status} = await loadJSON(src, new Visitor())
-	if (status !== 200) throw new Error('Sitemap status ' + status)
-	return data.headings
-}, () => Access.relate(allowPage))
 
 const Server = {
 	follow: (PORT = 8888, IP = "127.0.0.1") => {
@@ -120,10 +112,6 @@ const Server = {
 			if (route.path[0] == '-') return error_before(404, 'Not found')
 
 			if (route.cont) {
-				if (conf.sitemapBots && request.method === 'GET' && !await allowPage(request.headers['user-agent'], url)) {
-					response.writeHead(403, {'Cache-Control': 'no-store', 'Vary': 'User-Agent'})
-					return response.end()
-				}
 				if (hasGuardParams(route.get, conf.guardParams) && !hasGuardCookie(request.headers.cookie)) {
 					response.writeHead(GUARD_STATUS, {
 						'Content-Type': conf.types['html'] + '; charset=utf-8',

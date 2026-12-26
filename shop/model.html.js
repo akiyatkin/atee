@@ -597,7 +597,7 @@ tpl.buyButton = (data, env, model, selitem) => {
 
 
 tpl.filters = (data, env, model, item, prop_nick) => (item[prop_nick] || []).map(nick => `
-	<button type="button" data-href="${cards.getGroupPath(data, model.group_nicks[0])}${cards.addget(env.bread.get, {m: prop_nick + '::.' + nick + '=1'})}">
+	<button type="button" class="a" data-href="${cards.getGroupPath(data, model.group_nicks[0])}${cards.addget(env.bread.get, {m: prop_nick + '::.' + nick + '=1'})}">
 		${cards.getValueTitleByNick(data, nick)}
 	</button>
 `).join(', ')

@@ -11,7 +11,6 @@ controller.HEAD = (data, env) =>
 // 	</script>
 // ` :
 `<meta charset="utf-8">
-		<style>button[data-href] { font: inherit; text-align: inherit; color: var(--link-color, inherit); background: none; padding: 0; border: 0; cursor: pointer }</style>
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<script>//Делаем SPA переходы http:
 			const reg = new RegExp("^\\\\w{0,6}:")

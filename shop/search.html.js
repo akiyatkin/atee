@@ -138,7 +138,7 @@ const sortIcon = (data, env) => {
 	}
 	
 	return `
-		<button type="button" data-scroll="none" title="Сортировка по цене" data-href="${href}">⇅ ${title}</button>
+		<button type="button" class="a" data-scroll="none" title="Сортировка по цене" data-href="${href}">⇅ ${title}</button>
 	`
 }
 tpl.pagt = {}
@@ -210,7 +210,7 @@ tpl.showGroups = (data, env) => `
 
 tpl.showGroupItem = (data, env, group_nick) => `
 	<div>
-		${cards.navigation(`${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:data.md.m})}`, data.groups[group_nick].group_title, `class="${data.group.group_nick == group_nick ? 'selected' :''} ${data.modcounts[group_nick] ? '' :'mute'}" data-scroll="none"`)}
+		${cards.navigation(`${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:data.md.m})}`, data.groups[group_nick].group_title, 'data-scroll="none"', `${data.group.group_nick == group_nick ? 'selected' :''} ${data.modcounts[group_nick] ? '' :'mute'}`.trim())}
 	</div>
 `
 
