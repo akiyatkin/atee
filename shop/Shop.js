@@ -14,6 +14,30 @@ import rest_docx from '/-docx/rest.js'
 const Shop = {}
 export default Shop
 
+// Кеш живёт до setAccessTime. Для списков и моделей ограничиваем число
+// сохранённых результатов, чтобы обход каталога не заполнил память процесса.
+Shop.cached = async (section, parts, load, keep = Boolean) => {
+	const entries = Access.relate(Shop.cached).once(section, () => new Map())
+	const key = JSON.stringify(parts)
+	if (entries.has(key)) {
+		const pending = entries.get(key)
+		entries.delete(key)
+		entries.set(key, pending)
+		return pending
+	}
+	const pending = Promise.resolve().then(load)
+	entries.set(key, pending)
+	if (entries.size > 128) entries.delete(entries.keys().next().value)
+	let result
+	try {
+		result = await pending
+		return result
+	} finally {
+		// Ошибки и отсутствующие модели не сохраняем.
+		if (entries.get(key) === pending && (!result || !keep(result))) entries.delete(key)
+	}
+}
+
 
 
 // Shop.getAllGroupIdFilterIds = Access.poke(async (db) => {
@@ -766,9 +790,14 @@ Shop.cleanDescription = (text) => {
 		.replace(/<\/?[^>]+(>|$)/g, " ")
 		.replace(/\s+/," ").trim()
 	
-	const r = text.match(/.{200}[^\.!]*[\.!]/u)
-	text = (r ? r[0] : text).replaceAll(' ,', ',')
-	return text
+	// Ищем конец описания один раз, даже если в длинном тексте нет точки.
+	const start = text.length > 200 && text.match(/.{200}/u)
+	if (start) {
+		const offset = start.index + start[0].length
+		const end = text.slice(offset).search(/[.!]/)
+		if (end >= 0) text = text.slice(start.index, offset + end + 1)
+	}
+	return text.replaceAll(' ,', ',')
 }
 Shop.prepareMgetPropsValues = async (db, data, mget) => {
 	data.props = {}
@@ -1059,6 +1088,10 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 	
 
 
+	return Shop.decorateModels(list)
+}
+
+Shop.decorateModels = list => {
 	for (const model of list) {  //Для таблицы в карточке товара
 		for (const item of model.items) {
 			Object.defineProperty(item, 'toString', {
@@ -1345,11 +1378,63 @@ Shop.prepareCost = (model, partner) => {
 // 	return bind
 // })
 
+Shop.getSitemapItems = async (db, group_id) => {
+	const {brendart_prop_id, brendmodel_prop_id} = await Shop.getBind(db)
+	// В карте брали последний id из GROUP_CONCAT(DISTINCT group_id).
+	// Сначала выбираем позиции корня, затем получаем свойства по типам.
+	const list = await db.all(`
+		SELECT ids.key_id, va.value_nick as brendmodel_nick, g.group_nick, g.group_title
+		FROM (
+			SELECT win.key_id, MIN(win.value_id) as value_id, MAX(mig.group_id) as group_id
+			FROM shop_allitemgroups ig
+			JOIN sources_wvalues win ON win.key_id = ig.key_id
+			JOIN shop_allitemgroups mig ON mig.key_id = win.key_id
+			WHERE ig.group_id = :group_id AND win.entity_id = :brendart_prop_id
+				AND win.prop_id = :brendmodel_prop_id
+			GROUP BY win.key_id
+		) ids
+		JOIN shop_groups g ON g.group_id = ids.group_id
+		LEFT JOIN sources_values va ON va.value_id = ids.value_id
+		ORDER BY ids.key_id
+	`, {group_id, brendart_prop_id, brendmodel_prop_id})
+	if (!list.length) return list
+
+	const items = new Map(list.map(row => [row.key_id, row]))
+	const fields = ['brendart', 'brendmodel', 'opisanie', 'brend', 'art', 'artikul', 'model', 'naimenovanie', 'images']
+	const byType = {value: new Map(), text: new Map(), number: new Map()}
+	for (const nick of fields) {
+		const prop = await Shop.getPropByNick(db, nick)
+		if (prop) byType[prop.type]?.set(prop.prop_id, prop)
+	}
+	for (const [type, props] of Object.entries(byType)) {
+		if (!props.size) continue
+		const column = type == 'value' ? 'v.value_title, v.value_nick' : 'w.' + type
+		const join = type == 'value' ? 'JOIN sources_values v ON v.value_id = w.value_id' : ''
+		const rows = await db.all(`
+			SELECT w.key_id, w.prop_id, ${column}
+			FROM sources_w${type}s w
+			${join}
+			JOIN shop_allitemgroups ig ON ig.key_id = w.key_id
+			WHERE ig.group_id = :group_id AND w.entity_id = :brendart_prop_id
+				AND w.prop_id IN (${[...props.keys()].join(',')}) AND w.multi_index = 0
+		`, {group_id, brendart_prop_id})
+		for (const row of rows) {
+			const item = items.get(row.key_id)
+			if (!item) continue
+			const {prop_nick, scale} = props.get(row.prop_id)
+			const title = type == 'value' ? row.value_title : row[type]
+			item[prop_nick + '_title'] = type == 'number' && scale ? title / 10 ** scale : title
+			if (prop_nick == 'art' && type != 'text') item.art_nick = row.value_nick ?? row.number
+		}
+	}
+	return list
+}
+
 Shop.getPlopsWithPropsNoMultiByMd = async (db, group_id, samples = [{}], hashs = [], partner = false, {
 		rand = false, 
 		add_group_nicks = false, 
 		add_group_titles = false, 
-		add_group_ids = false, 
+		add_group_ids = false,
 		limit = false, nicks = [], titles = []
 	}) => {
 	// const marked_samples = await Shop.getSamplesUpByGroupId(db, group_id, [md.mget])
@@ -2149,12 +2234,24 @@ Shop.getWhereByGroupIndexWinMod = async (db, group_id, samples = [], hashs = [],
 
 	return {from, join, where, sort}
 }
-Shop.getWhereByGroupIndexSort = async (db, group_id, samples = [], hashs = [], partner) => {
+const getFilteredItems = async (db, condition, samples, hashs, partner) => {
 	const from = ['shop_allitemgroups ig JOIN shop_items win ON win.key_id = ig.key_id']
 	const join = []
-	const where = [`ig.group_id = ${group_id}`]
-	// Условия фильтруют позиции до группировки, включая цену партнёра.
+	const where = [condition]
 	await Shop.addWhereSamples(db, from, join, where, samples, hashs, partner)
+	return {from, join, where}
+}
+Shop.getGroupModcounts = async (db, group_ids, samples = [], hashs = [], partner) => {
+	if (!group_ids.length) return new Map()
+	const {from, join, where} = await getFilteredItems(db, `ig.group_id IN (${group_ids.join(',')})`, samples, hashs, partner)
+	const rows = await db.all(`SELECT ig.group_id, count(distinct win.value_id) modcount
+		FROM ${from.join(', ')} ${join.join(' ')}
+		WHERE ${where.join(' and ')}
+		GROUP BY ig.group_id`)
+	return new Map(rows.map(row => [row.group_id, row.modcount]))
+}
+Shop.getWhereByGroupIndexSort = async (db, group_id, samples = [], hashs = [], partner) => {
+	const {from, join, where} = await getFilteredItems(db, `ig.group_id = ${group_id}`, samples, hashs, partner)
 	const countSql = `SELECT count(distinct win.value_id)
 		FROM ${from.join(', ')} ${join.join(' ')}
 		WHERE ${where.join(' and ')}`

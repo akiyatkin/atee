@@ -153,7 +153,10 @@ rest.addVariable('model#required', async view => {
 	const brendmodel = await view.get('brendmodel#required')
 	const partner = await view.get('partner')
 
-	const model = await Shop.getModelByBrendmodel(db, brendmodel, partner)
+	const model = await Shop.cached('model', [brendmodel, partner?.key || ''], () =>
+		Shop.getModelByBrendmodel(db, brendmodel, partner)
+	)
 	if (!model) return view.err('Модель не найдена', 404)
-	return model
+	// Обработчики меняют тексты и свойства модели только в своей копии.
+	return Shop.decorateModels([structuredClone(model)])[0]
 })

@@ -111,6 +111,20 @@ rest.addResponse('get-filter-prop-more-search', async view => {
 	
 	return view.ret()
 })
+const cachedCatalog = async (section, group, md, partner, page, load, pagination = []) => {
+	// Страница из конфигурации имеет фиксированную выборку. Произвольные
+	// строки поиска, фильтры и нестандартную разбивку на страницы не храним.
+	if (!page && (md.m || md.query || md.hashs?.length || Object.keys(md.mget || {}).length)) return load()
+	if (pagination === null) return load()
+	const key = [group.group_id, partner?.key || '', page, ...pagination]
+	const entry = await Shop.cached(section, key, async () => {
+		const data = await load()
+		// Запрос за пределами списка возвращает последнюю страницу без нового ключа.
+		return {json: JSON.stringify(data), keep: !data.pagination || pagination[0] === data.pagination.page}
+	}, entry => entry.keep)
+	return JSON.parse(entry.json)
+}
+
 rest.addResponse('get-search-filters', async view => {
 	const db = await view.get('db')
 	const conf = view.data.conf = await config('shop', true)
@@ -133,26 +147,24 @@ rest.addResponse('get-search-filters', async view => {
 
 
 	const partner = await view.get('partner')
-	
-	const filters = view.data.filters = []
-	
-	
+	const pageKey = type == 'page' ? [md.mget, md.hashs] : null
+	const filters = view.data.filters = await cachedCatalog('filters', group, md, partner, pageKey, async () => {
+		const filters = []
 
-	for (const prop_nick of group.filters) {
-		const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner)
-		if (!filter) continue
-		filters.push(filter)
-	}
-	
+		for (const prop_nick of group.filters) {
+			const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner)
+			if (!filter) continue
+			filters.push(filter)
+		}
 
-
-	for (const prop_nick in md.mget) {
-	 	if (~group.filters.indexOf(prop_nick)) continue
-	 	const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner)
-	 	if (!filter) continue
-	 	filters.push(filter)
-	}
-
+		for (const prop_nick in md.mget) {
+			if (~group.filters.indexOf(prop_nick)) continue
+			const filter = await Shop.getFilterConf(db, prop_nick, group, md, partner)
+			if (!filter) continue
+			filters.push(filter)
+		}
+		return filters
+	})
 	const props = view.data.props = {}
 	const values = view.data.values = {}
 	for (const filter of filters) {
@@ -211,25 +223,28 @@ rest.addResponse('get-search-root', async view => {
 
 rest.addResponse('get-group-head', async view => {
 	const group = await view.get('group#required')
-	const head = await Shop.getGroupHead(group, view.vistor)
+	const head = await Shop.getGroupHead(group, view.visitor)
 	return head
 })
 rest.addResponse('get-group-sitemap', async view => {
 	const db = await view.get('db')
 	const root = await view.get('shoproot#required')
 	const conf = await config('shop')
-	const childs = {}
-	const root_path = conf.root_path.slice(1)
-	await Shop.runGroupDown(db, root.group_id, async group => {
-		const path = [root_path, 'group', group.group_nick].join('/')
-		childs[path] = await Shop.getGroupHead(group, view.vistor)
+	view.data.headings = await Shop.cached('group-sitemap', [root.group_id, conf.root_path], async () => {
+		const childs = {}
+		const root_path = conf.root_path.slice(1)
+		await Shop.runGroupDown(db, root.group_id, async group => {
+			const path = [root_path, 'group', group.group_nick].join('/')
+			childs[path] = await Shop.getGroupHead(group, view.visitor)
+		})
+
+		const title = 'Группы каталога';
+		const nick = nicked(title)
+		const headings = {
+			[nick]: { title, items:childs }
+		}
+		return headings
 	})
-	
-	const title = 'Группы каталога';
-	const nick = nicked(title)
-	view.data.headings = {
-		[nick]: { title, items:childs }
-	}
 	return view.ret()
 })
 rest.addResponse('get-search-article', async view => {
@@ -252,22 +267,25 @@ rest.addResponse('get-page-head', async view => {
 })
 rest.addResponse('get-page-sitemap', async view => {	
 	const conf = await config('shop')
-	
-	const title = 'Страницы каталога'
-	const nick = nicked(title)
+	view.data.headings = await Shop.cached('page-sitemap', [conf.root_path], async () => {
 
-	const path = conf.root_path.slice(1)
-	const items = {}
-	for (const page_nick in conf.pages) {
-		const page = conf.pages[page_nick]
-		items[path + '/page/' + page_nick] = {
-			title: page.title,
-			description: page.description || '',
-			image_src: page.image_src || ''
+		const title = 'Страницы каталога'
+		const nick = nicked(title)
+
+		const path = conf.root_path.slice(1)
+		const items = {}
+		for (const page_nick in conf.pages) {
+			const page = conf.pages[page_nick]
+			items[path + '/page/' + page_nick] = {
+				title: page.title,
+				description: page.description || '',
+				image_src: page.image_src || ''
+			}
 		}
-	}
 
-	view.data.headings = {[nick]: {title, items}}
+		const headings = {[nick]: {title, items}}
+		return headings
+	})
 	return view.ret()
 })
 
@@ -308,44 +326,29 @@ rest.addResponse('get-item-sitemap', async view => {
 	const db = await view.get('db')
 	const root = await view.get('shoproot#required')
 	const conf = await config('shop')
+	view.data.headings = await Shop.cached('item-sitemap', [root.group_id, conf.root_path], async () => {
+		console.time('Shop.getSitemapItems')
+		const list = await db.withTransaction(tx => Shop.getSitemapItems(tx, root.group_id))
+		console.timeEnd('Shop.getSitemapItems')
 
-	const md = await Shop.getmd(db, '', '', [])
-	
-	console.time('Shop.getPlopsWithPropsNoMultiByMd')
-	const {count, list} = await Shop.getPlopsWithPropsNoMultiByMd(db, root.group_id, [md.mget], md.hashs, false, {
-		limit: false,
-		rand: false,
-		nicks:['art'], //brendmodel_nick, brendart_nick есть всегда
-		add_group_ids: true,
-		titles:['brendart','brendmodel', 'opisanie','brend','art','artikul','model','naimenovanie', 'images']
+		const root_path = conf.root_path.slice(1)
+
+		const title = 'Позиции';
+		const nick = nicked(title)
+		const headings = {}
+		for (const plop of list) {
+
+			const path = [root_path, 'item', plop.brendmodel_nick]
+			if (plop.art_nick) path.push(plop.art_nick)
+
+			const head = await Shop.getPlopHead(plop, conf.root_path)
+
+			const key = nick + '-' + plop.group_nick
+			headings[key] ??= { title: title + ' ' + plop.group_title, items:{} }
+			headings[key].items[path.join('/')] = head
+		}
+		return headings
 	})
-	console.timeEnd('Shop.getPlopsWithPropsNoMultiByMd')
-
-	//MRL LED 1125 дымчатый
-	const childs = {}
-	const root_path = conf.root_path.slice(1)
-
-	const title = 'Позиции';
-	const nick = nicked(title)
-	view.data.headings = {}
-	for (const plop of list) {
-
-		//const path = [root_path, 'item', plop.brendmodel_nick, plop.art_nick || plop.brendmodel_nick].join('/')
-		const path = [root_path, 'item', plop.brendmodel_nick]
-		if (plop.art_nick) path.push(plop.art_nick)
-			
-		const head = await Shop.getPlopHead(plop, conf.root_path)
-
-		const group_id = plop.group_ids.at(-1)
-		const group = await Shop.getGroupById(db, group_id)
-		const key = nick + '-' + group.group_nick
-		view.data.headings[key] ??= { title: title + ' ' + group.group_title, items:{} }
-		view.data.headings[key].items[path.join('/')] = head
-	}	
-	
-	// view.data.headings = {
-	// 	[nick]: { title, items:childs }
-	// }
 	return view.ret()
 })
 
@@ -368,29 +371,24 @@ rest.addResponse('get-search-groups', async view => {
 	
 
 	const partner = await view.get('partner')
-	
-	
-	
-	const bind = await Shop.getBind(db)
-	const childs = view.data.childs = await Shop.getGroupFilterChilds(db, group.group_id)
+	const pageKey = type == 'page' ? [md.mget, md.hashs] : null
+	const result = await cachedCatalog('groups', group, md, partner, pageKey, async () => {
+		const data = {}
 
-	const modcounts = view.data.modcounts = {}
-	for (const group_nick of childs) {
-		//modcounts[group_nick] = await Shop.getModcount(db, [md.mget], md.hashs, group_nick, partner)
-		const group_id = await Shop.getGroupIdByNick(db, group_nick)
-		const {from, join, where, sort} = await Shop.getWhereByGroupIndexWinMod(db, group_id, [md.mget], md.hashs, partner)		
-		modcounts[group_nick] = await db.col(`
-			SELECT count(distinct win.value_id)
-			FROM ${from.join(', ')} ${join.join(' ')}
-			WHERE ${where.join(' and ')}
-		`)
-	}
-	const groups = view.data.groups = {}
-	for (const group_nick of childs) {
-	 	groups[group_nick] = await Shop.getGroupByNick(db, group_nick)
-	}
-	Shop.reduce(groups, ['group_title'])
+		const childs = data.childs = await Shop.getGroupFilterChilds(db, group.group_id)
 
+		const modcounts = data.modcounts = {}
+		const groups = data.groups = {}
+		for (const group_nick of childs) {
+			groups[group_nick] = await Shop.getGroupByNick(db, group_nick)
+		}
+		const ids = childs.map(nick => groups[nick].group_id)
+		const counts = await Shop.getGroupModcounts(db, ids, [md.mget], md.hashs, partner)
+		for (const nick of childs) modcounts[nick] = counts.get(groups[nick].group_id) ?? 0
+		Shop.reduce(groups, ['group_title'])
+		return data
+	})
+	Object.assign(view.data, result)
 	return view.ret()
 })
 
@@ -506,95 +504,84 @@ rest.addResponse('get-search-list', async (view) => {
 
 	let p = await view.get('p')
 	const count = await view.get('count')
-	
-	const {from, join, where, sort, keys, countSql} = await Shop.getWhereByGroupIndexSort(db, group.group_id, [md.mget], md.hashs, partner)
-	const modcount = await db.col(countSql)
-	const countonpage = count || conf.limit
-	
+	const pageKey = type == 'page' ? [md.mget, md.hashs] : null
+	const paginationKey = (!count || count == conf.limit) && Number.isInteger(p) && p > 0 ? [p, count || conf.limit] : null
+	const result = await cachedCatalog('list', group, md, partner, pageKey, async () => {
+		const data = {}
+		const {from, join, where, sort, keys, countSql} = await Shop.getWhereByGroupIndexSort(db, group.group_id, [md.mget], md.hashs, partner)
+		const modcount = await db.col(countSql)
+		const countonpage = count || conf.limit
 
+		let last = modcount <= countonpage ? 1 : Math.ceil(modcount / countonpage)
+		if (p > last) p = last
+		const pagination = {
+			last: last,
+			page: last < p ? last + 1 : p
+		}
+		const start = (p - 1) * countonpage
 
-	let last = modcount <= countonpage ? 1 : Math.ceil(modcount / countonpage)
-	if (p > last) p = last
-	const pagination = {
-		last: last,
-		page: last < p ? last + 1 : p
-	}
-	const start = (p - 1) * countonpage
-
-	const moditem_ids = await db.all(`
-		SELECT 
-			win.value_id, 
-			${keys} as key_ids
-		FROM ${from.join(', ')} ${join.join(' ')}
-		WHERE ${where.join(' and ')}
-		GROUP BY win.value_id 
-		ORDER BY ${sort.join(',')}
-		LIMIT ${start}, ${countonpage}
-	`)
-
-	// console.log({group_id: group.group_id, ...bind}, `
-	// 	SELECT 
-	// 		win.value_id, 
-	// 		GROUP_CONCAT(win.key_id separator ',') as key_ids 
-	// 	FROM ${from.join(', ')} ${join.join(' ')}
-	// 	WHERE ${where.join(' and ')}
-	// 	GROUP BY win.value_id 
-	// 	ORDER BY ${sort.join(',')}
-	// 	LIMIT ${start}, ${countonpage}
-	// `)
-	//const propsoncards = await db.colAll(`select prop_nick from shop_cards`)
-	const props = unique([
-		'art',
-		'brendart',
-		'brendmodel',
-		'brend',
-		'parametrizaciya',
-		'model',
-		'naimenovanie',
-		'images',
-		'nalichie',
-		'staraya-cena',
-		'cena',
-		...group.card_nicks
-	])
-
-	const list = await Shop.getModelsByItems(db, moditem_ids, partner, props, true)
-
-	const res = { list, pagination, modcount, countonpage }
-	Object.assign(view.data, res)
-	if (!list.length) view.status = 404
-
-
-
-	await Shop.prepareModelsPropsValuesGroups(db, view.data, list)
-	
-	view.data.groups = {}
-	view.data.groups[group_nick] = await Shop.getGroupByNick(db, group_nick)
-
-
-	view.data.filtercost = await (async () => {
-		if (!~group.filter_nicks.indexOf('cena')) return {max:0, min:0}
-		const withoutcostget = {...md.mget}
-		delete withoutcostget.cena
-		const {from, join, where, sort} = await Shop.getWhereByGroupIndexWin(db, group.group_id, [withoutcostget], md.hashs, partner, 'sources_wnumbers')
-		const prop = await Shop.getPropByNick(db, 'cena')
-		if (!prop) return {max:0, min:0}
-		const row = await db.fetch(`
-			SELECT max(win.number) as max, min(win.number) as min
+		const moditem_ids = await db.all(`
+			SELECT
+				win.value_id,
+				${keys} as key_ids
 			FROM ${from.join(', ')} ${join.join(' ')}
 			WHERE ${where.join(' and ')}
-			and win.prop_id = ${prop.prop_id}
-		`) 
-		// row.max = Number(row.max)
-		// row.min = Number(row.min)
-		return row
-	})();
-	
-	Shop.reduce(view.data.groups, ['group_title','category', 'filter_nicks'])
-	Shop.reduce(view.data.values, ['value_title'])
-	Shop.reduce(view.data.props, ['prop_title','card_tpl','name','unit','scale','type'])
+			GROUP BY win.value_id
+			ORDER BY ${sort.join(',')}
+			LIMIT ${start}, ${countonpage}
+		`)
 
+		const props = unique([
+			'art',
+			'brendart',
+			'brendmodel',
+			'brend',
+			'parametrizaciya',
+			'model',
+			'naimenovanie',
+			'images',
+			'nalichie',
+			'staraya-cena',
+			'cena',
+			...group.card_nicks
+		])
 
+		const list = await Shop.getModelsByItems(db, moditem_ids, partner, props, true)
+
+		const res = { list, pagination, modcount, countonpage }
+		Object.assign(data, res)
+
+		await Shop.prepareModelsPropsValuesGroups(db, data, list)
+
+		data.groups = {}
+		data.groups[group_nick] = await Shop.getGroupByNick(db, group_nick)
+
+		data.filtercost = await (async () => {
+			if (!~group.filter_nicks.indexOf('cena')) return {max:0, min:0}
+			const withoutcostget = {...md.mget}
+			delete withoutcostget.cena
+			const {from, join, where, sort} = await Shop.getWhereByGroupIndexWin(db, group.group_id, [withoutcostget], md.hashs, partner, 'sources_wnumbers')
+			const prop = await Shop.getPropByNick(db, 'cena')
+			if (!prop) return {max:0, min:0}
+			const row = await db.fetch(`
+				SELECT max(win.number) as max, min(win.number) as min
+				FROM ${from.join(', ')} ${join.join(' ')}
+				WHERE ${where.join(' and ')}
+				and win.prop_id = ${prop.prop_id}
+			`)
+			// row.max = Number(row.max)
+			// row.min = Number(row.min)
+			return row
+		})();
+
+		Shop.reduce(data.groups, ['group_title','category', 'filter_nicks'])
+		Shop.reduce(data.values, ['value_title'])
+		Shop.reduce(data.props, ['prop_title','card_tpl','name','unit','scale','type'])
+		return data
+	}, paginationKey)
+	if (!result.list.length) view.status = 404
+	if (result.list.length && !Object.hasOwn(result.list[0], 'toString')) Shop.decorateModels(result.list)
+	Object.assign(view.data, result)
 	return view.ret()
 })
 

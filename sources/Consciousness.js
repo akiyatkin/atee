@@ -2881,7 +2881,7 @@ Consciousness.recalcWinner = async (db) => {
 			and wi.sheet_index = ce.sheet_index
 			and wi.row_index = ce.row_index
 			and wi.col_index = ce.col_index
-		GROUP BY wi.key_id
+		GROUP BY wi.entity_id, wi.key_id
 	`)
 	console.timeLog('recalcWinner')
 	await db.withTransaction(async tx => {
