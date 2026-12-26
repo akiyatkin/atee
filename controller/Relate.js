@@ -1,17 +1,27 @@
+function remember(store, key, fn) {
+	if (store[key]) return store[key].result
+	const entry = store[key] = {}
+	try {
+		const value = entry.result = fn()
+		if (value instanceof Promise) {
+			value.catch(() => {
+				if (store[key] === entry && entry.result === value) delete store[key]
+			})
+		}
+		return value
+	} catch (error) {
+		if (store[key] === entry) delete store[key]
+		throw error
+	}
+}
+
 class Relate {
-	store = {}
+	store = Object.create(null)
 	konce (fname, kname, fn) {
-		if (!this.store[fname]) this.store[fname] = {}
-		if (this.store[fname][kname]) return this.store[fname][kname].result
-		this.store[fname][kname] = {}
-		this.store[fname][kname].result = fn()
-		return this.store[fname][kname].result
+		return remember(this.store[fname] ??= Object.create(null), kname, fn)
 	}
 	once (name, fn) {
-		if (this.store[name]) return this.store[name].result
-		this.store[name] = {}
-		this.store[name].result = fn()
-		return this.store[name].result
+		return remember(this.store, name, fn)
 	}
 	get (name) {
 		return this.store[name]?.result
@@ -20,27 +30,19 @@ class Relate {
 		return this.store[fname]?.[kname]?.result
 	}
 	set (name, val) {
-		if (!this.store[name]) this.store[name] = {}
-		this.store[name].result = val
+		this.store[name] = { result: val }
 	}
-	kset(fname, kname, val) {
-		if (!this.store[fname]) this.store[fname] = {}
-		this.store[fname][kname] = {}
-		this.store[fname][kname].result = val	
+	kset (fname, kname, val) {
+		const group = this.store[fname] ??= Object.create(null)
+		group[kname] = { result: val }
 	}
 	clear (name) {
-		if (name) delete this.store[name]	
-		else this.store = {}
+		if (name !== undefined) delete this.store[name]
+		else this.store = Object.create(null)
 	}
 	kclear (fname, kname) {
-		if (kname) {
-			if (!this.store[fname]) return
-			delete this.store[fname][kname]
-		} else if (fname) {
-			delete this.store[kname]
-		} else {
-			this.store = {}
-		}
+		if (kname === undefined) return this.clear(fname)
+		if (this.store[fname]) delete this.store[fname][kname]
 	}
 }
 

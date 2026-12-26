@@ -1,5 +1,4 @@
 import fs from 'fs/promises'
-import cproc from '@atee/cproc'
 import config from '@atee/config'
 
 import times from '/-controller/times.js'
@@ -25,9 +24,12 @@ const Access = {
 		times.ACCESS_TIME = Date.now()
 		Access.mapate = new Map()
 		console.log('new access time', Date())
-		Access.poke.list.forEach(poked => poked.storage = {})
-		Access.wait.list.forEach(waited => waited.storage = {})
-		Access.blink.list.forEach(blinked => blinked.storage = {})
+		for (const wrap of [Access.poke, Access.wait, Access.blink]) {
+			for (const read of wrap.list) {
+				for (const key in read.storage) clearTimeout(read.storage[key].timer)
+				read.storage = Object.create(null)
+			}
+		}
 	},
 	getAccessTime: () => times.ACCESS_TIME,
 	getUpdateTime: () => times.UPDATE_TIME,
@@ -91,89 +93,45 @@ const Access = {
 	}
 }
 
-Access.blink = (func) => { //При обращении продлевать таймер
-	const blinked = (...args) => {
-		if (CONF.checkpoke) {
-			args.forEach(arg => {
-				if (typeof(arg) == 'object' && arg !== null && arg.toString === Object.prototype.toString) console.log('Access.blink', 'нет своего toString()', arg)
-			})
-		}
-		const store = blinked.storage[args.join(':')] ??= {} //Только простые аргументы должны быть
-		clearTimeout(store.timer)
-		store.timer = setTimeout(() => {
-			delete store.ready
-			delete store.cache
-		}, 10 * 1000) //(10 сек = 10 * 60 * 1000)
-		if (!store.ready) {
+// Срок хранения отсчитывается от последнего обращения.
+function timedCache(name, ttl) {
+	const wrap = func => {
+		const read = (...args) => {
 			if (CONF.checkpoke) {
-				store.cache = deepFreeze(func(...args))
-			} else {
-				store.cache = func(...args)
+				for (const arg of args) {
+					if (arg !== null && typeof arg === 'object' && arg.toString === Object.prototype.toString) {
+						console.log('Access.' + name, 'нет своего toString()', arg)
+					}
+				}
 			}
-			store.ready = true
-		}
-		return store.cache
-	}
-	blinked.storage = {}
-	Access.blink.list.push(blinked)
-	return blinked
-}
-Access.blink.list = []
-
-Access.wait = (func) => { //Результат складывать в Мешок на долго, кэш. При обращении продлевать таймер
-	const waited = (...args) => {
-		if (CONF.checkpoke) {
-			args.forEach(arg => {
-				if (typeof(arg) == 'object' && arg !== null && arg.toString === Object.prototype.toString) console.log('Access.wait', 'нет своего toString()', arg)
-			})
-		}
-		const store = waited.storage[args.join(':')] ??= {} //Только простые аргументы должны быть
-		clearTimeout(store.timer)
-		store.timer = setTimeout(() => {
-			delete store.ready
-			delete store.cache
-		}, 24 * 60 * 60 * 1000) //(1 день = 24 * 60 * 60 * 1000)
-		if (!store.ready) {
-			if (CONF.checkpoke) {
-				store.cache = deepFreeze(func(...args))
-			} else {
-				store.cache = func(...args)
+			const storage = read.storage
+			const key = args.join(':')
+			let entry = storage[key]
+			if (!entry) {
+				const value = func(...args)
+				const cache = name === 'poke' || CONF.checkpoke ? deepFreeze(value) : value
+				if (storage !== read.storage) return cache
+				entry = storage[key] = { cache }
+				if (cache instanceof Promise) cache.catch(() => {
+					if (storage[key] !== entry) return
+					clearTimeout(entry.timer)
+					delete storage[key]
+				})
 			}
-			store.ready = true
+			clearTimeout(entry.timer)
+			entry.timer = setTimeout(() => { delete storage[key] }, ttl)
+			return entry.cache
 		}
-		return store.cache
+		read.storage = Object.create(null)
+		wrap.list.push(read)
+		return read
 	}
-	waited.storage = {}
-	Access.wait.list.push(waited)
-	return waited
+	wrap.list = []
+	return wrap
 }
-Access.wait.list = []
 
-
-Access.poke = (func) => { //Результат складывать в Мешок не на долго, кэш. При обращении продлевать таймер
-	const poked = (...args) => {
-		if (CONF.checkpoke) {
-			args.forEach(arg => {
-				if (typeof(arg) == 'object' && arg !== null && arg.toString === Object.prototype.toString) console.log('Access.poke', 'нет своего toString()', arg)
-			})
-		}
-		const store = poked.storage[args.join(':')] ??= {} //Только простые аргументы должны быть
-		clearTimeout(store.timer)
-		store.timer = setTimeout(() => {
-			delete store.ready
-			delete store.cache
-		}, 1 * 60 * 60 * 1000) //(1 час = 1 * 60 * 60 * 1000)
-		if (!store.ready) {
-			store.cache = deepFreeze(func(...args))
-			store.ready = true
-		}
-		return store.cache
-	}
-	poked.storage = {}
-	Access.poke.list.push(poked)
-	return poked
-}
-Access.poke.list = []
-
+Access.blink = timedCache('blink', 10_000)
+Access.poke = timedCache('poke', 3_600_000)
+Access.wait = timedCache('wait', 86_400_000)
 
 export default Access

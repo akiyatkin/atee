@@ -350,7 +350,6 @@ WITH RECURSIVE upgroups AS (
     -- Якорная часть: начальная группа
     SELECT 
         group_id as group_id,
-        group_name AS group_path,
         group_id AS up_group_id,
         self_filters AS up_self_filters,
         parent_id AS up_parent_id,
@@ -362,7 +361,6 @@ WITH RECURSIVE upgroups AS (
     -- Рекурсивная часть: идем вверх по иерархии
     SELECT 
     		gh.group_id,
-    		CONCAT(g.group_name, ' -> ', gh.group_path),
 			g.group_id,
 			g.self_filters,
 			g.parent_id,
@@ -378,7 +376,6 @@ CREATE TEMPORARY TABLE IF NOT EXISTS shop_stat_temp_filters
 -- child-id дай ближайшие фильтры, которые up_group_id, prop_id
 	SELECT 
 		h.group_id,
-		h.group_path, 
 		h.up_distance, 
 		h.up_group_id, 
 		p.prop_id AS up_filter_prop_id

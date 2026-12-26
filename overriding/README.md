@@ -53,3 +53,10 @@ node --import @atee/overriding/register.js main.js
 живёт до перезапуска, кроме data/ и cache/. Параметры и фрагменты URL передаются Node.js.
 Сам загрузчик не обходит дерево маршрутов. [Интеграция с controller](../controller/README.md)
 использует тот же список. [Общие соглашения](../README.md).
+
+## Диагностика подмен
+
+`inspectOverride('/-ui/main.js')` из `@atee/overriding/resolve.js` возвращает выбранный
+путь `selected`, признак попадания в кеш `cached` и список `candidates` в порядке поиска.
+У каждого кандидата есть `file` и `exists`. Диагностика проверяет также файлы, которые
+перекрыты более ранними кандидатами.

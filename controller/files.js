@@ -1,5 +1,13 @@
 import { join } from "path"
-import { createReadStream, readFileSync } from 'fs'
+import { createReadStream } from 'fs'
+import { readFile } from 'node:fs/promises'
+import Access from '/-controller/Access.js'
+
+export const readJSON = src => Access.relate(readJSON).once(src, async () => {
+    const text = await readFile(src, 'utf8')
+    return JSON.parse(text.replace(/^\uFEFF/, ''))
+})
+
 const getExt = (str) => {
     const i = str.lastIndexOf('.')
     return ~i ? str.slice(i + 1) : ''

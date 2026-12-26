@@ -11,15 +11,20 @@ function isFile(path) {
 	return statSync(path, { throwIfNoEntry: false })?.isFile()
 }
 
-function find(path) {
+function find(path, candidates) {
 	if (path.startsWith('/-')) {
 		const relative = path.slice(2)
+		let first
 		for (const { dir, part } of roots) {
 			if (part && !relative.startsWith(part + '/')) continue
 			const file = dir + '/' + (part ? relative.slice(part.length + 1) : relative)
-			if (isFile(file)) return file
+			const exists = isFile(file)
+			if (candidates) candidates.push({ file, exists })
+			if (!exists) continue
+			if (!candidates) return file
+			first ??= file
 		}
-		return
+		return first
 	}
 	const direct = path.slice(1)
 	if (isFile(direct)) return direct
@@ -40,4 +45,12 @@ export function resolveFile(path) {
 		resolved.set(path, result)
 	}
 	return result
+}
+
+export function inspectOverride(path) {
+	if (!path.startsWith('/-')) throw new TypeError('Expected /- path')
+	const candidates = []
+	const selected = find(path, candidates)
+	const cached = resolved.get(path)?.src
+	return { candidates, selected: cached ?? (selected && realpathSync.native(selected)), cached: !!cached }
 }

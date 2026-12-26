@@ -1,6 +1,6 @@
 import { discover } from './discover.js'
 import controller from '/-controller/rest.js'
-import { readStreamAndClose, file, filesw } from './files.js'
+import { readStreamAndClose, file, filesw, readJSON } from './files.js'
 import { ReadStream } from 'node:fs'
 import { resolveFile } from '@atee/overriding/resolve.js'
 
@@ -153,7 +153,7 @@ export const router = async (search) => {
 
 		if (ext == 'json') { //json файлы возвращаются объектом, //с хранением в оперативной памяти
 			rest = async () => {
-				const data = await import(search, {with: {type: "json" }}).then(r => r.default)
+				const data = await readJSON(src)
 				return { data, ext }
 			}
 		} else { //файлы передаются стримом

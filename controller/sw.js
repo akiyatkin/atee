@@ -1,5 +1,5 @@
-let ACCESS_TIME = UPDATE_TIME = Date.now() //Версия sw.js
-let ZERO_ACCESS_TIME = ZERO_UPDATE_TIME = 0
+const initialVersion = Date.now()
+let ACCESS_TIME = 0, UPDATE_TIME = 0
 
 this.addEventListener('install', event => {
 	console.log('SW install')
@@ -12,30 +12,19 @@ this.addEventListener('activate', event => {
 
 
 this.addEventListener('message', event => {
-	if (ACCESS_TIME >= event.data.access_time && UPDATE_TIME >= event.data.update_time) return
-	if (!ZERO_ACCESS_TIME || ZERO_ACCESS_TIME == event.data.access_time) { 
-		//Первые данные пропускаем, так как это текущий 0
-		ZERO_ACCESS_TIME = event.data.access_time
-		ZERO_UPDATE_TIME = event.data.update_time
-	} else {
-		console.log('SW update')
-		ACCESS_TIME = event.data.access_time
-		UPDATE_TIME = event.data.update_time
-	}
-	// Отправлять не надо, другие вкладки при переходе сами узнают об изменениях
-	// event.waitUntil(this.clients.matchAll().then(clientList => {
-	// 	clientList.forEach(client => {
-	// 		client.postMessage(event.data)
-	// 	})
-	// }))
+	const { access_time, update_time } = event.data || {}
+	if (!Number.isSafeInteger(access_time) || access_time <= 0 ||
+		!Number.isSafeInteger(update_time) || update_time <= 0) return
+	// До первого сообщения используем локальную версию. Затем сравниваем
+	// только серверные отметки, независимо от порядка ответов вкладкам.
+	ACCESS_TIME = Math.max(ACCESS_TIME, access_time)
+	UPDATE_TIME = Math.max(UPDATE_TIME, update_time)
 })
 
 this.addEventListener('fetch', event => {
 	//Только с сервера, только GET, и без -
 
 	if (event.request.method !== 'GET') return
-
-	if (!ACCESS_TIME || !UPDATE_TIME) return
 
 	let url = new URL(event.request.url)
 	
@@ -67,9 +56,9 @@ this.addEventListener('fetch', event => {
 	url = event.request.url
 	url = url + (~url.indexOf('?') ? '&' : '?') + 't='
 	if (dyn || event.request.mode == 'navigate') {
-		url += ACCESS_TIME
+		url += ACCESS_TIME || initialVersion
 	} else {
-		url += UPDATE_TIME
+		url += UPDATE_TIME || initialVersion
 	}
 
 	let options = {

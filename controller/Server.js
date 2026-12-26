@@ -112,7 +112,8 @@ const Server = {
 			if (route.path[0] == '-') return error_before(404, 'Not found')
 
 			if (route.cont) {
-				if (hasGuardParams(route.get, conf.guardParams) && !hasGuardCookie(request.headers.cookie)) {
+				const guarded = hasGuardParams(route.get, conf.guardParams)
+				if (guarded && !hasGuardCookie(request.headers.cookie)) {
 					response.writeHead(GUARD_STATUS, {
 						'Content-Type': conf.types['html'] + '; charset=utf-8',
 						'Cache-Control': 'no-store',
@@ -192,7 +193,8 @@ const Server = {
 				response.writeHead(status, {
 					'Content-Type': conf.types['html'] + '; charset=utf-8',
 					'Cache-Control': info.nostore ? 'no-store' : 'public, max-age=31536000',
-					...headers
+					...headers,
+					...(guarded && { 'Cache-Control': 'no-store', 'Vary': 'Cookie' })
 				})
 				return response.end(info.html)
 			} else { //Это может быть новый проект без всего
