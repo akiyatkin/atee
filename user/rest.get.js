@@ -7,7 +7,7 @@ const rest = new Rest(rest_db, rest_user)
 import rest_admin from '/-controller/rest.admin.js'
 rest.extra(rest_admin)
 
-import rest_search from "/-dialog/search/rest.search.js" //аргументы hash, search 
+import rest_search from "/-dialog/search/rest.search.js" //аргумент query
 rest.extra(rest_search)
 
 export default rest

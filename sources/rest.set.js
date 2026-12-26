@@ -23,7 +23,7 @@ rest.extra(rest_admin)
 import rest_sources from '/-sources/rest.sources.js'
 rest.extra(rest_sources)
 
-import rest_search from "/-dialog/search/rest.search.js" //аргументы hash, search 
+import rest_search from "/-dialog/search/rest.search.js" //аргумент query
 rest.extra(rest_search)
 export default rest
 

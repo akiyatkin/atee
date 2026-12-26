@@ -15,10 +15,10 @@ rest.addVariable('query#required', ['query', 'required'])
 rest.addVariable('query_nick', ['query', 'nicked'])
 rest.addVariable('query_nick#required', ['query_nick', 'required'])
 
-rest.addArgument('hashs', ['string'], async (view, hashs) => {//Несколько условий "или""
-	hashs ||= await view.get('query')
-	hashs = hashs.split(', ').map(hash => unique(nicked(hash).split('-')).filter(r => r).sort()).filter(r => r.length)
-	return hashs
+// query — единственный параметр поиска. Запятая разделяет самостоятельные
+// запросы. Разобранный набор слов остаётся внутренней переменной hashs.
+rest.addVariable('hashs', ['query'], async (view, query) => {
+	return String(query || '').split(',').map(hash => unique(nicked(hash).split('-')).filter(r => r).sort()).filter(r => r.length)
 })
 
 

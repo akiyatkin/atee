@@ -344,7 +344,7 @@ cards.prop = {
 }
 cards.addget = (get, params) => addget(get, params, ['m', 'query', 'count'])
 
-cards.navigation = (href, title, attrs = '') => /[?&](?:m|query|hashs|sort)=[^&#]/.test(href)
+cards.navigation = (href, title, attrs = '') => /[?&](?:m|query|sort)=[^&#]/.test(href)
 	? `<button type="button" data-href="${href}" ${attrs}>${title}</button>`
 	: `<a href="${href}" ${attrs}>${title}</a>`
 

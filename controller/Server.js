@@ -1,5 +1,6 @@
 import { router, readTextStream, loadJSON, loadTEXT } from './router.js'
 import { sitemapGuard } from './sitemapGuard.js'
+import { GUARD_STATUS, hasGuardParams, hasGuardCookie, guardSetCookie, challengeHTML } from './pageGuard.js'
 import http from 'node:http'
 import fs from 'fs/promises'
 import { ReadStream } from 'fs'
@@ -122,6 +123,15 @@ const Server = {
 				if (conf.sitemapBots && request.method === 'GET' && !await allowPage(request.headers['user-agent'], url)) {
 					response.writeHead(403, {'Cache-Control': 'no-store', 'Vary': 'User-Agent'})
 					return response.end()
+				}
+				if (hasGuardParams(route.get, conf.guardParams) && !hasGuardCookie(request.headers.cookie)) {
+					response.writeHead(GUARD_STATUS, {
+						'Content-Type': conf.types['html'] + '; charset=utf-8',
+						'Cache-Control': 'no-store',
+						'Vary': 'Cookie',
+						'Set-Cookie': guardSetCookie()
+					})
+					return response.end(challengeHTML(url.split('?')[0] || '/'))
 				}
 				//cookie: request.headers.cookie || '',
 				//host: request.headers.host,

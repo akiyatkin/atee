@@ -12,7 +12,7 @@ rest.extra(rest_funcs)
 import rest_note from "/-note/rest.note.js"
 rest.extra(rest_note)
 
-import rest_search from "/-dialog/search/rest.search.js" //аргументы hash, search 
+import rest_search from "/-dialog/search/rest.search.js" //аргумент query
 rest.extra(rest_search)
 
 import rest_admin from "/-note/rest.admin.js"

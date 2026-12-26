@@ -14,7 +14,7 @@ rest.extra(rest_funcs)
 import rest_db from '/-db/rest.db.js'
 rest.extra(rest_db)
 
-import rest_search from "/-dialog/search/rest.search.js" //аргументы hashs, hash, search 
+import rest_search from "/-dialog/search/rest.search.js" //аргумент query
 rest.extra(rest_search)
 
 rest.addArgument('page', ['nicked'], async (view, page) => {
