@@ -9,7 +9,7 @@ const filters = {}
 export default filters
 filters.ROOT = (data, env) => !data.result ? '': `
 	<style>
-		${env.scope} a.clearlink {
+		${env.scope} .clearlink {
 			white-space: normal; 
 			gap:5px; 
 			display: inline-flex; 
@@ -88,12 +88,12 @@ const changelink = (data, env, filter) => {
 	return `${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + '::.' + direction + '=' + val})}`
 }
 const showkrest = (data, env, filter) => `
-	<a class="clearlink" title="Отменить выбор" style="
+	<button type="button" class="clearlink a" title="Отменить выбор" style="
 		position: absolute; margin-top: 1px;
 		display: inline-block; border-color: 
-		transparent; color:inherit;" class="a" data-scroll="none" rel="nofollow" href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick})}">
+		transparent; color:inherit;" data-scroll="none" data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick})}">
 		<span class="krest">&nbsp;✕</span>
-	</a>
+	</button>
 `
 const showDescr = (filter) => `
 	<div>${filter.descr}</div>
@@ -114,10 +114,10 @@ filters.prop = {
 					<b>${cards.propTitle(data.props[filter.prop_nick])}</b>
 				</div>
 				<div style="flex-grow:1; white-space: nowrap">
-					<a data-scroll="none" rel="nofollow"
-						href="${changelink(data, env, filter)}" 
+					<button type="button" data-scroll="none"
+						data-href="${changelink(data, env, filter)}"
 						style="width: 2ch; text-align:center" 
-						class="a adirect">${data.md.mget[filter.prop_nick]?.from ? 'от' : 'до'}</a>
+						class="a adirect">${data.md.mget[filter.prop_nick]?.from ? 'от' : 'до'}</button>
 					<input style="
 						border-radius: 0; border:none; 
 						border: 1px solid rgba(0,0,0,0.1);
@@ -334,16 +334,16 @@ filters.item = (data, env, filter, value_nick) => {
 	}
 }
 
-filters.itemChoiced = (data, env, filter, value_nick) => `<a class="clearlink"
+filters.itemChoiced = (data, env, filter, value_nick) => `<button type="button" class="clearlink a"
 	style="display: inline-block; margin-top:0; border-color: transparent; color:inherit;" 
-	class="a" data-scroll="none" rel="nofollow" 
-	href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + '.' + value_nick})}">
-	<span class="value">${data.props[filter.prop_nick].type == 'value' ? cards.getValueTitleByNick(data, value_nick) : value_nick  / 10 ** filter.scale}</span><sup style="position: absolute; margin-left:-2px; margin-top:-2px" class="krest">&nbsp;✕</sup></a>`
+	data-scroll="none"
+	data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + '.' + value_nick})}">
+	<span class="value">${data.props[filter.prop_nick].type == 'value' ? cards.getValueTitleByNick(data, value_nick) : value_nick  / 10 ** filter.scale}</span><sup style="position: absolute; margin-left:-2px; margin-top:-2px" class="krest">&nbsp;✕</sup></button>`
 
-filters.itemChoice = (data, env, filter, value_nick) => `<a
+filters.itemChoice = (data, env, filter, value_nick) => `<button type="button"
 	style="display: inline-block; " 
-	class="a" data-scroll="none" rel="nofollow" 
-	href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + (filter.singlechoice ? '::.' : '.') + value_nick + '=1'})}"
-	>${data.props[filter.prop_nick].type == 'value' ? cards.getValueTitleByNick(data, value_nick) : value_nick  / 10 ** filter.scale}</a>`
+	class="a" data-scroll="none"
+	data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + (filter.singlechoice ? '::.' : '.') + value_nick + '=1'})}"
+	>${data.props[filter.prop_nick].type == 'value' ? cards.getValueTitleByNick(data, value_nick) : value_nick  / 10 ** filter.scale}</button>`
 
 

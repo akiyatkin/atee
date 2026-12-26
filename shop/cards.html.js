@@ -307,7 +307,7 @@ cards.prop = {
 			const val = cards.getValueTitleByNick(data, nick)
 			if (data.md.mget[pr.prop_nick]?.[nick]) return `<b>${gainTitles()}</b>`
 			return `
-				<a rel="nofollow" href="${cards.getGroupPath(data, data.group.group_nick)}/${cards.addget(env.bread.get, {m:data.md.m + ':' + pr.prop_nick + '::.' + nicks[0] + '=1'})}#page">${gainTitles()}</a>
+				<button type="button" data-href="${cards.getGroupPath(data, data.group.group_nick)}/${cards.addget(env.bread.get, {m:data.md.m + ':' + pr.prop_nick + '::.' + nicks[0] + '=1'})}#page">${gainTitles()}</button>
 			`
 		}).join(', '))
 	},
@@ -326,7 +326,7 @@ cards.prop = {
 			const val = cards.getValueTitleByNick(data, nick)
 			if (data.md.mget[pr.prop_nick]?.[nick]) return `<b>${gainTitles()}</b>`
 			return `
-				<a rel="nofollow" href="${cards.getGroupPath(data, data.group.group_nick)}/${cards.addget(env.bread.get, {m:data.md.m + ':' + pr.prop_nick + '::.' + nicks[0] + '=1'})}#page">${gainTitles()}</a>
+				<button type="button" data-href="${cards.getGroupPath(data, data.group.group_nick)}/${cards.addget(env.bread.get, {m:data.md.m + ':' + pr.prop_nick + '::.' + nicks[0] + '=1'})}#page">${gainTitles()}</button>
 			`
 		}).join(', '))
 	},
@@ -343,6 +343,10 @@ cards.prop = {
 	empty: () => ''
 }
 cards.addget = (get, params) => addget(get, params, ['m', 'query', 'count'])
+
+cards.navigation = (href, title, attrs = '') => /[?&](?:m|query|hashs|sort)=[^&#]/.test(href)
+	? `<button type="button" data-href="${href}" ${attrs}>${title}</button>`
+	: `<a href="${href}" ${attrs}>${title}</a>`
 
 cards.cost = (item) => item.cena?.[0] ? cost(item.cena[0]) + cards.unit() : ''
 
@@ -457,10 +461,10 @@ cards.badgeModelNalichieDiscount = (data, env, model) => {
 	const gain = (name) => cards.getSomeTitle(data, model.recap, name)
 	const discount = cards.getModelDiscount(model)
 	return model.recap.nalichie ? `
-		<a rel="nofollow" href="${cards.getGroupPath(data, data.group?.group_nick || model.group_nicks?.[0])}${cards.addget(env.bread.get, {m:(data.md?.m || '') + ':nalichie::.' + model.recap.nalichie?.[0] + '=1'})}" 
+		<button type="button" data-href="${cards.getGroupPath(data, data.group?.group_nick || model.group_nicks?.[0])}${cards.addget(env.bread.get, {m:(data.md?.m || '') + ':nalichie::.' + model.recap.nalichie?.[0] + '=1'})}"
 			class="badge badge_${model.recap.nalichie?.[0]}">
 			${gain('nalichie')}
-		</a>
+		</button>
 	` : (discount ? `
 		<span class="badge badge_discount">
 			${discount}
@@ -471,10 +475,10 @@ cards.badge = {}
 cards.badge.nalichie = (data, env, item, group_nick) => {
 	const gain = (name) => cards.getSomeTitle(data, item, name)
 	if (item.nalichie) return `
-	 	<a rel="nofollow" href="${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:(data.md?.m || '') + ':nalichie::.' + item.nalichie?.[0] + '=1'})}" 
+		<button type="button" data-href="${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:(data.md?.m || '') + ':nalichie::.' + item.nalichie?.[0] + '=1'})}"
 	 		class="badge badge_${item.nalichie?.[0]}">
 	 		${gain('nalichie')}
-	 	</a>
+		</button>
 	`
 	return ''
 }

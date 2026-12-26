@@ -138,12 +138,12 @@ const sortIcon = (data, env) => {
 	}
 	
 	return `
-		<a data-scroll="none" title="Сортировка по цене" href="${href}">⇅ ${title}</a>
+		<button type="button" data-scroll="none" title="Сортировка по цене" data-href="${href}">⇅ ${title}</button>
 	`
 }
 tpl.pagt = {}
 tpl.pagt.link = (data, env, scroll = '', title, page) => `
-	<a href="${cards.addget(env.bread.get, {p:page, count: env.bread.get.count || data.conf.limit})}" data-scroll="${scroll}">${title}</a>
+	${cards.navigation(cards.addget(env.bread.get, {p:page, count: env.bread.get.count || data.conf.limit}), title, `data-scroll="${scroll}"`)}
 	<script>
 		(async a => {
 			//Передаём с кликом количество нужных карточек
@@ -153,7 +153,9 @@ tpl.pagt.link = (data, env, scroll = '', title, page) => `
 			onload(async () => {
 				const count = Card.numberOfCards(${data.conf.limit})
 				const Client = await window.getClient()
-				a.href = cards.addget(Client.bread.get, {p:${page}, count}) + "${!scroll?'#page':''}"
+				const href = cards.addget(Client.bread.get, {p:${page}, count}) + "${!scroll?'#page':''}"
+				if (a.tagName === "BUTTON") a.dataset.href = href
+				else a.href = href
 			})
 		})(document.currentScript.previousElementSibling)
 	</script>
@@ -193,7 +195,7 @@ tpl.showGroups = (data, env) => `
 		${env.scope} .mute {
 			opacity: 0.5;
 		}
-		${env.scope} a.selected {
+		${env.scope} .selected {
 			opacity: 1;
 			color: inherit;
 			border-color: transparent;
@@ -208,9 +210,7 @@ tpl.showGroups = (data, env) => `
 
 tpl.showGroupItem = (data, env, group_nick) => `
 	<div>
-		<a class="${data.group.group_nick == group_nick ? 'selected' :''} ${data.modcounts[group_nick] ? '' :'mute'}"
-			data-scroll="none"
-			href="${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:data.md.m})}">${data.groups[group_nick].group_title}</a>
+		${cards.navigation(`${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:data.md.m})}`, data.groups[group_nick].group_title, `class="${data.group.group_nick == group_nick ? 'selected' :''} ${data.modcounts[group_nick] ? '' :'mute'}" data-scroll="none"`)}
 	</div>
 `
 
@@ -221,7 +221,7 @@ tpl.showGroupItem = (data, env, group_nick) => `
 
 tpl.TITLE = (data, env) => err(data, env) || `
 	<style>
-		${env.scope} a.clearlink {
+		${env.scope} .clearlink {
 			white-space: normal; 
 			gap:5px; 
 			display: inline-flex; 
@@ -303,12 +303,12 @@ tpl.showSelected = (data, bread) => {
 
 
 tpl.showPart = (data, bread, title, params) => !title ? '' : `
-	<a data-scroll="none" class="clearlink"
-		href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(bread.get, params)}">
+	<button type="button" data-scroll="none" class="clearlink a"
+		data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(bread.get, params)}">
 		<span class="value">${title}</span>
 		<span class="krest" style="font-size:1rem; line-height: 2rem;">✕</span>
-	</a>
+	</button>
 `
 tpl.showParentLink = (data, env) => data.group.group_nick == data.conf.root_nick ? '' : `
-	<a data-scroll="none" href="${cards.getParentPath(data, data.group)}${cards.addget(env.bread.get, {m:data.md.m, page: null})}">${data.group.parent_title}</a>
+	${cards.navigation(`${cards.getParentPath(data, data.group)}${cards.addget(env.bread.get, {m:data.md.m, page: null})}`, data.group.parent_title, 'data-scroll="none"')}
 `

@@ -27,7 +27,7 @@ export const Client = {
 			}
 		})
 		window.addEventListener('click', event => {
-			const a = event.target.closest('a')
+			const a = event.target.closest('a, button[data-href]')
 			if (!a || !Client.isSuitable(a)) return
 			if (event.defaultPrevented) return
 			event.preventDefault()
@@ -60,7 +60,7 @@ export const Client = {
 		promise.then(() => window.scrollTo(...Client.history[Client.cursor].scroll)).catch(() => null)
 	},
 	click: (a) => {
-		let search = a.getAttribute('href')
+		let search = a.getAttribute('href') ?? a.dataset.href
 		const scroll = a.dataset.scroll != 'none'
 		const promise = Client.pushState(search, scroll)
 		return animate('a', a, a.dataset.animate, promise)

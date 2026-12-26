@@ -9,5 +9,5 @@ tpl.ROOT = (data, env) => err(data, env) || `
 	</div>
 `
 tpl.showGroup = (data, env, group_nick, group) => `
-	<div><a data-scroll="none" href="${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:data.md.m})}">${group.group_title}</a></div>
+	<div>${cards.navigation(`${cards.getGroupPath(data, group_nick)}${cards.addget(env.bread.get, {m:data.md.m})}`, group.group_title, 'data-scroll="none"')}</div>
 `
