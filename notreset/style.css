@@ -85,6 +85,15 @@ td > p {
 	margin:0;
 	padding:0;
 }
+:where(button):is(.a, .link) {
+	border: 0;
+}
+:where(button).link {
+	padding: 0;
+	background: transparent;
+	color: inherit;
+	text-align: inherit;
+}
 .a {
 	/*border-bottom: none;*/
 	text-align: left;

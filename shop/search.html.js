@@ -138,7 +138,7 @@ const sortIcon = (data, env) => {
 	}
 	
 	return `
-		<button type="button" class="a" data-scroll="none" title="Сортировка по цене" data-href="${href}">⇅ ${title}</button>
+		<button type="button" class="link" data-scroll="none" title="Сортировка по цене" data-href="${href}">⇅ ${title}</button>
 	`
 }
 tpl.pagt = {}
@@ -303,7 +303,7 @@ tpl.showSelected = (data, bread) => {
 
 
 tpl.showPart = (data, bread, title, params) => !title ? '' : `
-	<button type="button" data-scroll="none" class="clearlink a"
+	<button type="button" data-scroll="none" class="clearlink link"
 		data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(bread.get, params)}">
 		<span class="value">${title}</span>
 		<span class="krest" style="font-size:1rem; line-height: 2rem;">✕</span>

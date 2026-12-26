@@ -88,7 +88,7 @@ const changelink = (data, env, filter) => {
 	return `${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + '::.' + direction + '=' + val})}`
 }
 const showkrest = (data, env, filter) => `
-	<button type="button" class="clearlink a" title="Отменить выбор" style="
+	<button type="button" class="clearlink link" title="Отменить выбор" style="
 		position: absolute; margin-top: 1px;
 		display: inline-block; border-color: 
 		transparent; color:inherit;" data-scroll="none" data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick})}">
@@ -117,7 +117,7 @@ filters.prop = {
 					<button type="button" data-scroll="none"
 						data-href="${changelink(data, env, filter)}"
 						style="width: 2ch; text-align:center" 
-						class="a adirect">${data.md.mget[filter.prop_nick]?.from ? 'от' : 'до'}</button>
+						class="link adirect">${data.md.mget[filter.prop_nick]?.from ? 'от' : 'до'}</button>
 					<input style="
 						border-radius: 0; border:none; 
 						border: 1px solid rgba(0,0,0,0.1);
@@ -334,7 +334,7 @@ filters.item = (data, env, filter, value_nick) => {
 	}
 }
 
-filters.itemChoiced = (data, env, filter, value_nick) => `<button type="button" class="clearlink a"
+filters.itemChoiced = (data, env, filter, value_nick) => `<button type="button" class="clearlink link"
 	style="display: inline-block; margin-top:0; border-color: transparent; color:inherit;" 
 	data-scroll="none"
 	data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + '.' + value_nick})}">
@@ -342,7 +342,7 @@ filters.itemChoiced = (data, env, filter, value_nick) => `<button type="button" 
 
 filters.itemChoice = (data, env, filter, value_nick) => `<button type="button"
 	style="display: inline-block; " 
-	class="a" data-scroll="none"
+	class="link" data-scroll="none"
 	data-href="${cards.getGroupPath(data, data.group.group_nick)}${cards.addget(env.bread.get, {m:data.md.m + ':' + filter.prop_nick + (filter.singlechoice ? '::.' : '.') + value_nick + '=1'})}"
 	>${data.props[filter.prop_nick].type == 'value' ? cards.getValueTitleByNick(data, value_nick) : value_nick  / 10 ** filter.scale}</button>`
 
