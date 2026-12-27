@@ -68,7 +68,7 @@ const getEffectiveFilters = async (db, group_id) => {
 
 const isFilterable = prop => ['value', 'number'].includes(prop.type) && ['more', 'column', 'secondary'].includes(prop.known)
 
-rest.addAction('group-summary', ['admin'], async view => {
+rest.addAction('get-group-summary', ['admin'], async view => {
 	const db = await view.get('db')
 	const group_nick = await view.get('group_nick')
 	if (!group_nick) return view.err('Укажите group_nick')
@@ -121,7 +121,7 @@ rest.addAction('group-summary', ['admin'], async view => {
 	return view.ret()
 })
 
-rest.addAction('group-filters', ['admin'], async view => {
+rest.addAction('get-group-filters', ['admin'], async view => {
 	const db = await view.get('db')
 	const group_nick = await view.get('group_nick')
 	if (!group_nick) return view.err('Укажите group_nick')
@@ -199,7 +199,7 @@ rest.addAction('group-filters', ['admin'], async view => {
 	return view.ret()
 })
 
-rest.addAction('props-coverage', ['admin'], async view => {
+rest.addAction('get-props-coverage', ['admin'], async view => {
 	const db = await view.get('db')
 	const group_nick = await view.get('group_nick')
 	if (!group_nick) return view.err('Укажите group_nick')

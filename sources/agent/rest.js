@@ -16,7 +16,7 @@ rest.addArgument('source_id', ['mint'])
 rest.addArgument('source_nick', ['nicked'])
 rest.addArgument('all', ['int'])
 
-rest.addAction('status', ['admin'], async view => {
+rest.addAction('get-status', ['admin'], async view => {
 	const db = await view.get('db')
 	const recalc = await db.fetch(`
 		SELECT date_recalc_start, date_recalc_finish, date_recalc_publicate
@@ -73,7 +73,7 @@ rest.addAction('status', ['admin'], async view => {
 	return view.ret()
 })
 
-rest.addAction('list', ['admin'], async view => {
+rest.addAction('get-list', ['admin'], async view => {
 	const db = await view.get('db')
 	view.data.sources = await db.all(`
 		SELECT
@@ -91,7 +91,7 @@ rest.addAction('list', ['admin'], async view => {
 	return view.ret()
 })
 
-rest.addAction('source', ['admin'], async view => {
+rest.addAction('get-source', ['admin'], async view => {
 	const db = await view.get('db')
 	let source_id = await view.get('source_id')
 	const source_nick = await view.get('source_nick')
