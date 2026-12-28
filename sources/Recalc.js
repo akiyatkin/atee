@@ -2,10 +2,11 @@ import Recalc from '@atee/recalc'
 import Access from '/-controller/Access.js'
 import Sources from '/-sources/Sources.js'
 
+let failed = false
 const Publication = {
 	addPublicate: Recalc.addPublicate,
 	isBusy: Recalc.isBusy,
-	status: Recalc.status
+	status: () => ({...Recalc.status(), failed})
 }
 
 Publication.getDates = db => db.fetch(`
@@ -60,7 +61,18 @@ const prepare = async (db, reload, all) => {
 	await prepared(db)
 }
 
-Publication.publicate = () => Recalc.publicate(async db => {
+const publicate = async prepare => {
+	try {
+		const result = await Recalc.publicate(prepare, published)
+		if (result) failed = false
+		return result
+	} catch (error) {
+		failed = true
+		throw error
+	}
+}
+
+Publication.publicate = () => publicate(async db => {
 	if (await interrupted(db)) throw Error('Есть незавершённая загрузка')
 	const dates = await Publication.getDates(db)
 	if (dates.date_recalc_start && !dates.date_recalc_finish) {
@@ -68,7 +80,7 @@ Publication.publicate = () => Recalc.publicate(async db => {
 	} else {
 		await db.exec('INSERT INTO sources_settings (date_recalc_publicate) VALUES (NULL) ON DUPLICATE KEY UPDATE date_recalc_publicate=NULL')
 	}
-}, published)
+})
 
 Publication.checkShutdown = async (reload, notify) => {
 	let recovering = false
@@ -81,7 +93,7 @@ Publication.checkShutdown = async (reload, notify) => {
 		}
 	}
 	try {
-		await Recalc.publicate(async db => {
+		await publicate(async db => {
 			const dates = await Publication.getDates(db)
 			const all = Boolean(dates.date_recalc_start && !dates.date_recalc_finish)
 			if (!all && !await interrupted(db)) {
@@ -95,7 +107,7 @@ Publication.checkShutdown = async (reload, notify) => {
 			recovering = true
 			await report('Обработка источников прервана, начинается восстановление')
 			await prepare(db, reload, all)
-		}, published)
+		})
 		if (recovering) await report('Публикация восстановлена')
 		return true
 	} catch (error) {

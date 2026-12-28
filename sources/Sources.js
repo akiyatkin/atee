@@ -8,6 +8,7 @@ import fs from "fs/promises"
 //import scheduleDailyTask from "/-sources/scheduleDailyTask.js"
 import scheduleWeekTask from "/-sources/scheduleWeekTask.js"
 import Recalc from '@atee/recalc'
+import Publication from '/-sources/Recalc.js'
 import Consciousness from "/-sources/Consciousness.js"
 import PerformanceMonitor from "./PerformanceMonitor.js"
 import represent from "/-sources/represent.js"
@@ -180,8 +181,8 @@ Sources.scheduleDailyRenovate = (time = '01:09', weekdays = [1,2,3,4,5,6,7]) => 
 	scheduleWeekTask(time, async () => {
 		if (Recalc.isBusy()) return false
 		const rest_sources = await import("/-sources/rest.js").then(r => r.default)
-		const data = await rest_sources.data('set-sources-renovate')
-		console.log('/-sources/set-sources-renovate', data.result)
+		const data = await rest_sources.data('set-scheduled-renovate')
+		console.log('Sources.scheduleDailyRenovate', data.result)
 
 		console.time('OPTIMIZE')
 		const db = await new Db().connect()
@@ -1254,10 +1255,7 @@ Sources.getEntities = async (db) => {
 	return list
 }
 
-Sources.checkShutdown = async (autoRecovery, notify) => {
-	const Publication = await import('/-sources/Recalc.js').then(r => r.default)
-	return Publication.checkShutdown(autoRecovery && Sources.reloadInterrupted, notify)
-}
+Sources.checkShutdown = (autoRecovery, notify) => Publication.checkShutdown(autoRecovery && Sources.reloadInterrupted, notify)
 
 Sources.resetStarts = db => db.exec('UPDATE sources_sources SET date_start=NULL WHERE date_start IS NOT NULL')
 

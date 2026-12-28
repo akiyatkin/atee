@@ -24,7 +24,7 @@ export const ROOT = (data, env) => {
 		
 		
 		
-		${!data.dates.date_recalc_publicate ? showIndexTimer(data, env) : ''}
+		${work.failed || !dates.date_recalc_publicate ? showIndexTimer(data, env) : ''}
 
 		<script type="module">
 			const div = document.getElementById("${env.layer.div}")
@@ -57,6 +57,7 @@ export const ROOT = (data, env) => {
 
 const showIndexTimer = (data, env) => `
 	
+	${data.work.failed ? '<div role="alert">Ошибка публикации. Подробности в журнале сервера.</div>' : ''}
 	<div class="mute">
 		Активность
 		<br>${date.dmyhi(data.dates.date_recalc_start)}
