@@ -16,16 +16,6 @@ export const Client = {
 		Client.theme = Theme.harvest(get, document.cookie)
 
 		navigator.serviceWorker?.register('/-controller/sw.js', { scope:'/' })
-		window.addEventListener('crossing', async ({detail: { timings }}) => {
-			if (navigator.serviceWorker) {
-				const sw = navigator.serviceWorker
-				const swr = await sw.ready
-				if (swr.pushManager && swr.pushManager.getSubscription) {
-					const subscription = await swr.pushManager.getSubscription()
-				}
-				if (sw.controller) sw.controller.postMessage(timings)
-			}
-		})
 		window.addEventListener('click', event => {
 			const a = event.target.closest('a, button[data-href]')
 			if (!a || !Client.isSuitable(a)) return
@@ -426,7 +416,16 @@ const applyCrossing = async () => {
 			update_time: json.ut,
 			access_time: json.st
 		}
-		
+		const sw = navigator.serviceWorker?.controller
+		let updated
+		if (sw && (req.st < json.st || req.ut < json.ut)) {
+			const {port1, port2} = new MessageChannel()
+			updated = new Promise(resolve => port1.onmessage = resolve)
+			sw.postMessage(timings, [port2])
+		} else if (sw && sw !== Client.sw) {
+			sw.postMessage(timings)
+		}
+		Client.sw = sw
 
 		let usersearch = json.root ? search.slice(json.root.length + 1) : search
 		if (usersearch.at(0) == '?') usersearch = '/' + usersearch
@@ -449,7 +448,8 @@ const applyCrossing = async () => {
 		promise.resolve(search)
 
 
-		if (req.ut && req.ut < timings.update_time) {
+		if (updated) await updated
+		if (updated || (req.ut && req.ut < json.ut)) {
 			location.reload()
 		}
 		

@@ -75,29 +75,22 @@ controller.HEAD = (data, env) =>
 		</script>
 		
 		<script type="module">// Проверка что кэш не устарел с последнего входа админа
+			let crossed = false
+			window.addEventListener('crossing', () => crossed = true, {once:true})
 			const check = async () => {
-				let search = location.search
-				if (/[&\?]t[=&\?]/.test(location.search)) return
-				if (/[&\?]t$/.test(location.search)) return
+				if (crossed || new URLSearchParams(location.search).has('t')) return
 				const timings = await fetch('/-controller/get-access').then(data => data.json()).catch(() => false)
-				const new_access_time = timings.access_time
-				if (!new_access_time) return
-				if (new_access_time == ${env.timings.access_time}) return
-				if (navigator.serviceWorker) {
-					const sw = navigator.serviceWorker
-					const swr = await sw.ready
-					if (swr.pushManager && swr.pushManager.getSubscription) {
-						const subscription = await swr.pushManager.getSubscription()
-					}
-					if (sw.controller) sw.controller.postMessage(timings)
-				}
-				search = location.search
-				search += (search ? '&' : '?') + 't'
-				if (new_access_time) search += '=' + new_access_time
-				location.href = location.pathname + search + location.hash
+				if (crossed || !timings || timings.access_time <= ${env.timings.access_time}) return
+				const sw = navigator.serviceWorker?.controller
+				if (!sw) return location.reload()
+				const {port1, port2} = new MessageChannel()
+				port1.onmessage = () => location.reload()
+				sw.postMessage(timings, [port2])
 			}
-			//check()
-			setTimeout(check, 5000)
+			window.addEventListener('load', () => {
+				if (window.requestIdleCallback) requestIdleCallback(check)
+				else check()
+			}, {once:true})
 		</script>
 		<script type="module">// Проверка что получен кэш с нужной темой
 			const fromCookie = () => {

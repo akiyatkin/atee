@@ -19,6 +19,7 @@ this.addEventListener('message', event => {
 	// только серверные отметки, независимо от порядка ответов вкладкам.
 	ACCESS_TIME = Math.max(ACCESS_TIME, access_time)
 	UPDATE_TIME = Math.max(UPDATE_TIME, update_time)
+	event.ports?.[0]?.postMessage(true)
 })
 
 this.addEventListener('fetch', event => {
