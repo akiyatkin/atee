@@ -1,0 +1,6 @@
+{
+	"name": "@atee/recalc",
+	"version": "1.0.0",
+	"type": "module",
+	"main": "Recalc.js"
+}

@@ -1,124 +1,108 @@
-import Access from "/-controller/Access.js"
-import Db from "/-db/Db.js"
-const Recalc = {}
-//funchange могут различаться, выполняются сразу. Нужны чтобы интерфейс иллюстрировал изменения, но вот публикация и индексация уже необязательна и откладывается
-Recalc.checkShutdown = async (funchange) => {
-	console.log('Recalc.checkShutdown')
-	const db = await new Db().connect()
+import Recalc from '@atee/recalc'
+import Access from '/-controller/Access.js'
+import Sources from '/-sources/Sources.js'
 
-	const dates = await Recalc.getDates(db)
-	//Если были действия с источниками, надо чтобы даже если сервер падал, запустилась публикация
-	if (!dates.date_recalc_finish && !dates.date_recalc_publicate) {
-		await Recalc.recalc(funchange, true) //и опубликовать
-	} else if (!dates.date_recalc_finish) {
-		await Recalc.recalc(funchange) //только пересчитать
-	} else if (!dates.date_recalc_publicate) {
-		Recalc.deferredPublicate(db)
-	}
-	//db.release()
+const Publication = {
+	addPublicate: Recalc.addPublicate,
+	isBusy: Recalc.isBusy,
+	status: Recalc.status
 }
 
+Publication.getDates = db => db.fetch(`
+	SELECT UNIX_TIMESTAMP(date_recalc_start) date_recalc_start,
+		UNIX_TIMESTAMP(date_recalc_finish) date_recalc_finish,
+		UNIX_TIMESTAMP(date_recalc_publicate) date_recalc_publicate
+	FROM sources_settings
+`).then(dates => dates || {})
 
-Recalc.getDates = async (db) => {
-	const dates = await db.fetch(`
-		SELECT 
-			UNIX_TIMESTAMP(date_recalc_start) as date_recalc_start, 
-			UNIX_TIMESTAMP(date_recalc_finish) as date_recalc_finish,
-			UNIX_TIMESTAMP(date_recalc_publicate) as date_recalc_publicate 
-		FROM sources_settings
-	`) || {}
-	return dates
+const interrupted = db => db.col('SELECT 1 FROM sources_sources WHERE date_start IS NOT NULL LIMIT 1')
+const begin = (db, publish) => db.exec(`
+	INSERT INTO sources_settings (date_recalc_finish, date_recalc_publicate)
+	VALUES (NULL, ${publish ? 'NULL' : 'NOW()'})
+	ON DUPLICATE KEY UPDATE date_recalc_start=NOW(), date_recalc_finish=NULL
+		${publish ? ', date_recalc_publicate=NULL' : ''}
+`)
+const prepared = db => db.exec('UPDATE sources_settings SET date_recalc_finish=NOW()')
+const published = tx => tx.exec('UPDATE sources_settings SET date_recalc_publicate=NOW()')
+
+// Сброс освобождает книги. Прерванную подготовку всё равно потребуется завершить.
+const reset = db => db.withTransaction(async tx => {
+	if (await interrupted(tx)) await begin(tx, true)
+	await Sources.resetStarts(tx)
+	return true
+})
+Publication.resetStarts = () => Recalc.isBusy() ? false : Recalc.run(reset)
+
+const defer = () => Recalc.deferredPublicate(Publication.publicate)
+Publication.recalc = (change, publish = false, save) => Recalc.run(async db => {
+	const dates = await Publication.getDates(db)
+	// Настройка и долг подготовки фиксируются вместе. При откате остаётся прежний таймер.
+	if (save) await db.withTransaction(async tx => {
+		await begin(tx, publish)
+		await save(tx)
+	})
+	else await begin(db, publish)
+	if (publish) Recalc.cancel()
+	await change(db)
+	// Частичная правка не исправляет последствия предыдущего сбоя.
+	if (!dates.date_recalc_start || dates.date_recalc_finish || change === Sources.recalcAllChanges) await prepared(db)
+	if (publish) defer()
+	else Access.setAccessTime()
+	return true
+}).catch(error => {
+	console.error('Sources.recalc', error.stack || error.msg || error)
+	return false
+})
+
+const prepare = async (db, reload, all) => {
+	await begin(db, true)
+	if (await reload(db, all) === false) throw Error('Подготовка не завершена')
+	await prepared(db)
 }
 
-
-Recalc.deferredPublicate = (db) => {
-	console.log('deferredPublicate')
-	clearTimeout(Recalc.deferredPublicate.timer)
-	Recalc.deferredPublicate.timer = setTimeout(() => Recalc.publicate(db), 1000 * 60 * 30)
-}
-
-Recalc.pub_funcs = []
-Recalc.addPublicate = (funcindex) => {
-	Recalc.pub_funcs.push(funcindex)
-}
-Recalc.reset = async (db) => {
-	clearTimeout(Recalc.deferredPublicate.timer)
-	await db.exec(`
-		INSERT INTO sources_settings (date_recalc_start, date_recalc_finish, date_recalc_publicate) VALUES (now(), now(), now())
-		ON DUPLICATE KEY UPDATE 
-		date_recalc_start = VALUES(date_recalc_start),
-		date_recalc_finish = VALUES(date_recalc_finish),
-		date_recalc_publicate = VALUES(date_recalc_publicate)
-	`)
-}
-Recalc.publicate = async (db) => {
-	clearTimeout(Recalc.deferredPublicate.timer)
-	await db.exec(`
-		INSERT INTO sources_settings (date_recalc_publicate) VALUES (now())
-		ON DUPLICATE KEY UPDATE 
-		date_recalc_publicate = VALUES(date_recalc_publicate)
-	`) //Если после этого будет date_recalc_publicate = null то индексировать надо заного
-	for (const func of Recalc.pub_funcs) {
-		await func(db)
-	}
-	
-	Access.setAccessTime()
-}
-// Recalc.recalcAccess = async (db, funchange, publicate_required) => {
-// 	await Recalc.recalc(funchange, publicate_required)
-// 	Access.setAccessTime()
-// }
-Recalc.recalc = async (funchange, publicate_required) => {	
-	const db = await new Db().connect()
-	const dates = await Recalc.getDates(db)
-	if (publicate_required) clearTimeout(Recalc.deferredPublicate.timer)
-	if (dates.date_recalc_finish)	{
-		if (publicate_required) {
-			await db.exec(`
-				INSERT INTO sources_settings (date_recalc_start, date_recalc_finish, date_recalc_publicate) VALUES (now(), null, null)
-				ON DUPLICATE KEY UPDATE 
-				date_recalc_start = VALUES(date_recalc_start),
-				date_recalc_finish = VALUES(date_recalc_finish),
-				date_recalc_publicate = VALUES(date_recalc_publicate)
-			`)
-		} else {
-			await db.exec(`
-				INSERT INTO sources_settings (date_recalc_start, date_recalc_finish) VALUES (now(), null)
-				ON DUPLICATE KEY UPDATE 
-				date_recalc_start = VALUES(date_recalc_start),
-				date_recalc_finish = VALUES(date_recalc_finish)
-			`)
-		}
+Publication.publicate = () => Recalc.publicate(async db => {
+	if (await interrupted(db)) throw Error('Есть незавершённая загрузка')
+	const dates = await Publication.getDates(db)
+	if (dates.date_recalc_start && !dates.date_recalc_finish) {
+		await prepare(db, Sources.reloadInterrupted, true)
 	} else {
-		console.log('Наложение Recalc.recalc')
+		await db.exec('INSERT INTO sources_settings (date_recalc_publicate) VALUES (NULL) ON DUPLICATE KEY UPDATE date_recalc_publicate=NULL')
 	}
-	
-	const d = new Date()
-	Recalc.recalc.counter++
-	try {
-		await Promise.all([funchange?.(db), new Promise(resolve => setTimeout(resolve, 1000))])
-	} catch (e) {
-		// Ошибки отдельных книг уже обработаны. Общий сбой не должен запускать публикацию.
-		console.error(e)
-		return false
-	} finally {
-		Recalc.recalc.counter--
-	}
-	console.log('Recalc.end', Date.now() - d)
+}, published)
 
-	if (!Recalc.recalc.counter)	await db.exec(`
-		INSERT INTO sources_settings (date_recalc_finish) VALUES (now())
-		ON DUPLICATE KEY UPDATE 
-		date_recalc_finish = VALUES(date_recalc_finish)
-	`)
-	
-	if (publicate_required) {
-		Recalc.deferredPublicate(db)
-	} else {		
-		//Нужно при публикации сбрасывать? а если это работа с группами?
-		Access.setAccessTime() //Когда это не нужно? оставил коммент - но там и пересчёт не требуется
+Publication.checkShutdown = async (reload, notify) => {
+	let recovering = false
+	const report = async title => {
+		console.log('Sources', title)
+		try {
+			await notify?.(title, title + '<br>' + new Date().toISOString())
+		} catch {
+			console.error('Sources: ошибка уведомления')
+		}
 	}
-	//db.release()
+	try {
+		await Recalc.publicate(async db => {
+			const dates = await Publication.getDates(db)
+			const all = Boolean(dates.date_recalc_start && !dates.date_recalc_finish)
+			if (!all && !await interrupted(db)) {
+				if (dates.date_recalc_start && !dates.date_recalc_publicate) defer()
+				return false
+			}
+			if (!reload) {
+				await reset(db)
+				return false
+			}
+			recovering = true
+			await report('Обработка источников прервана, начинается восстановление')
+			await prepare(db, reload, all)
+		}, published)
+		if (recovering) await report('Публикация восстановлена')
+		return true
+	} catch (error) {
+		console.error('Sources.checkShutdown', error)
+		await report('Ошибка восстановления публикации')
+		return false
+	}
 }
-Recalc.recalc.counter = 0
-export default Recalc
+
+export default Publication

@@ -2,11 +2,12 @@ import nicked from "@atee/nicked"
 import config from "@atee/config"
 import unique from "/-nicked/unique.js"
 import BulkInserter from "./BulkInserter.js"
+import Visitor from "/-controller/Visitor.js"
 import Access from "/-controller/Access.js"
 import fs from "fs/promises"
 //import scheduleDailyTask from "/-sources/scheduleDailyTask.js"
 import scheduleWeekTask from "/-sources/scheduleWeekTask.js"
-import Recalc from "/-sources/Recalc.js"
+import Recalc from '@atee/recalc'
 import Consciousness from "/-sources/Consciousness.js"
 import PerformanceMonitor from "./PerformanceMonitor.js"
 import represent from "/-sources/represent.js"
@@ -19,13 +20,17 @@ const conf = await config('sources')
 const diagnostic = value => String(value ?? '').slice(0, 16000)
 
 // Чтение внешнего источника выполняется до открытия транзакции.
-Sources.load = async (db, source, visitor) => {
+Sources.load = (db, source, visitor) => Recalc.duringWork(async () => {
 	const {source_id} = source
 	if (source.date_start || !await db.affectedRows(`
 		UPDATE sources_sources SET date_start = NOW()
 		WHERE source_id = :source_id AND date_start IS NULL
 	`, {source_id})) return false
+	return loadStarted(db, source, visitor, false)
+})
 
+const loadStarted = async (db, source, visitor, recovering) => {
+	const {source_id} = source
 	const start = Date.now()
 	const res = {}
 	let phase = 'get-load'
@@ -74,18 +79,17 @@ Sources.load = async (db, source, visitor) => {
 	} catch (e) {
 		// При потере соединения исход COMMIT может быть неизвестен. Остановить общий запуск.
 		if (e instanceof AggregateError || e?.fatal || ['PROTOCOL_CONNECTION_LOST', 'ECONNREFUSED', 'ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(e?.code)) {
-			await Sources.setSource(db, 'date_start = NULL', {source_id})
 			throw e
 		}
 		const error = phase + ': ' + (e?.sql ? e.code : e?.message || String(e))
 		await db.withTransaction(async tx => {
 			await Sources.setSource(tx, `
-				date_start = NULL, load_valid = 0, error = :error, msg_load = :msg,
+				${recovering ? '' : 'date_start = NULL,'} load_valid = 0, error = :error, msg_load = :msg,
 				duration_rest = :duration_rest
 			`, {source_id, error: diagnostic(error), msg: diagnostic(res.data?.msg), duration_rest: duration_rest ?? Date.now() - start})
 			if (source.master) await Consciousness.recalcMaster_bySource(tx, source_id, await bookKeys(tx, source_id))
 		})
-		Object.assign(source, {load_valid: 0, load_error: error, date_start: null})
+		Object.assign(source, {load_valid: 0, load_error: error, date_start: recovering ? source.date_start : null})
 		Sources.calcSource(source)
 		return false
 	}
@@ -151,13 +155,13 @@ Sources.getTable = async (db, rows) => {
 	return table
 }
 Sources.recalcAllChanges = async (db) => {
-	await Sources.recalcAllChangesWithoutRowSearch(db)
-	// await Consciousness.recalcRowSearch(db)
+	// После сбоя неизвестно, какие числа ещё записаны со старой точностью.
+	await Sources.recalcAllChangesWithoutRowSearch(db, true)
 }
-Sources.recalcAllChangesWithoutRowSearch = async (db) => {
+Sources.recalcAllChangesWithoutRowSearch = async (db, allNumbers = false) => {
 	await Consciousness.recalcEntitiesPropId(db)
 	await Consciousness.recalcMulti(db)
-	await Consciousness.recalcTexts(db)
+	await Consciousness.recalcTexts(db, {allNumbers})
 	await Consciousness.recalcKeyIndex(db)
 	await Consciousness.insertItems(db)
 
@@ -166,27 +170,15 @@ Sources.recalcAllChangesWithoutRowSearch = async (db) => {
 	await Consciousness.recalcMaster(db)
 }
 Sources.recalcWinnerAppearSearch = async db => {
-	
-	//const monitor = new PerformanceMonitor()
-	
-	//monitor.start('recalcWinner')
-	await Consciousness.recalcWinner(db) //Есть truncate и данные на сайте исчезнут. Потом выгрузка в транзакции, покажется когда всё выгрузится (10 секунд для 10 000 примерно). 
-
-	//monitor.start('recalcAppear')
-	await Consciousness.recalcAppear(db) // 456.06ms
-	// monitor.start('recalcRowSearch')
-	//await Consciousness.recalcRowSearch(db) //делается явно только в set-source-load, set-source-renovate, set-sources-load, set-sources-renovate, set-reset-values, set-source-clear
-	//monitor.start('recalcItemSearch')
-	//await Consciousness.recalcItemSearch(db)
-
-	//monitor.stop()
-	//console.log(monitor.getReport())
+	await Consciousness.recalcWinner(db)
+	await Consciousness.recalcAppear(db)
 }
 
 
 Sources.scheduleDailyRenovate = (time = '01:09', weekdays = [1,2,3,4,5,6,7]) => {	
 	console.log('Sources.scheduleDailyRenovate', time, weekdays)
 	scheduleWeekTask(time, async () => {
+		if (Recalc.isBusy()) return false
 		const rest_sources = await import("/-sources/rest.js").then(r => r.default)
 		const data = await rest_sources.data('set-sources-renovate')
 		console.log('/-sources/set-sources-renovate', data.result)
@@ -319,17 +311,26 @@ Sources.setSource = async (db, set, source) => {
 		WHERE source_id = :source_id
 	`, source)
 }
-// Sources.setStart = async (db, source_id) => {
-// 	await db.exec(`
-// 		UPDATE sources_sources SET date_start = now() WHERE source_id = :source_id
-// 	`, {source_id})
-// }
-// Sources.setEnd = async (db, source_id) => {
-// 	await db.exec(`
-// 		UPDATE sources_sources SET date_start = null WHERE source_id = :source_id
-// 	`, {source_id})
-// }
-// Одна книга за раз. Все источники обновляют общие ключи и признак мастера.
+// Под блокировкой Recalc на соединении владельца.
+// Сохранённая отметка занимает книгу до COMMIT, в том числе при повторном падении.
+Sources.reloadInterrupted = async (db, unfinishedRecalc) => {
+	const ids = await db.colAll(`
+		SELECT source_id FROM sources_sources WHERE date_start IS NOT NULL ORDER BY ordain, source_id
+	`)
+	for (const id of ids) {
+		const source = await Sources.getSource(db, id)
+		if (!source) throw Error('Источник удалён во время восстановления')
+		if (source.date_start == null) continue
+		if (!await loadStarted(db, source, new Visitor(), true)) {
+			console.error('Sources.reloadInterrupted: не загружена книга', id)
+			return false
+		}
+	}
+	if (await db.col('SELECT 1 FROM sources_sources WHERE date_start IS NOT NULL LIMIT 1')) return false
+	if (unfinishedRecalc) await Sources.recalcAllChanges(db)
+	return true
+}
+
 Sources.loadAll = async (db, visitor, force = false) => {
 	const list = await Sources.getSources(db)
 	for (const source of list) {
@@ -1253,16 +1254,12 @@ Sources.getEntities = async (db) => {
 	return list
 }
 
-Sources.resetStarts = async (db) => {	
-	//await db.exec(`REPLACE sources_settings SET date_recalc_start = now(),  date_recalc_finish = now(), singleton = "X"`)
-	await db.exec(`
-		INSERT INTO sources_settings (date_recalc_start, date_recalc_finish) VALUES (now(), now())
-		ON DUPLICATE KEY UPDATE 
-		date_recalc_start = VALUES(date_recalc_start),
-		date_recalc_finish = VALUES(date_recalc_finish)
-	`)
-	await db.exec(`UPDATE sources_sources SET date_start = null`)
+Sources.checkShutdown = async (autoRecovery, notify) => {
+	const Publication = await import('/-sources/Recalc.js').then(r => r.default)
+	return Publication.checkShutdown(autoRecovery && Sources.reloadInterrupted, notify)
 }
+
+Sources.resetStarts = db => db.exec('UPDATE sources_sources SET date_start=NULL WHERE date_start IS NOT NULL')
 
 
 

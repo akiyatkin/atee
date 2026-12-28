@@ -41,53 +41,53 @@ ImpExp.convertISODateToMySQL = (isoDateString, offsetHours = 4, offsetMinutes = 
     return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
 }
 
-ImpExp.import = async (db, json, tables) => {
-	
-	let dump
+const columns = row => Object.keys(row).filter(key => !key.startsWith('.'))
+
+ImpExp.read = async (view, tables) => {
+	const json = await view.get('json#required')
+	let data
 	try {
-		dump = JSON.parse(json)
-	} catch(e) {
-		console.log(e)
-		 return 'Данные не распознаны'
+		data = JSON.parse(json)
+	} catch {
+		return view.err('Данные не распознаны')
 	}
+	const dump = {}
 	for (const table of tables) {
-		if (!dump[table]) return 'Ошибка: не найдены данные для ' + table
+		const rows = data?.[table]
+		if (!Array.isArray(rows)) return view.err('Ошибка: не найдены данные для ' + table)
+		const keys = columns(rows[0] ?? {})
+		if (rows.length && (!keys.length || keys.some(key => !/^\w+$/.test(key)) ||
+			rows.some(row => !row || typeof row !== 'object' || Array.isArray(row) || !keys.every(key => Object.hasOwn(row, key))))) {
+			return view.err('Некорректные строки в ' + table)
+		}
+		dump[table] = rows
 	}
-	const conn = await db.pool.getConnection()
+	return dump
+}
+
+// На соединении владельца блокировки. Имена таблиц отобраны в read.
+ImpExp.import = async (db, dump) => {
+	const conn = db.pool
 	try {
-		await conn.query(`SET FOREIGN_KEY_CHECKS = 0`) //truncate быстрей, но с FK не работает
-		for (const table in dump) {
-			const rows = dump[table]
+		await conn.query('SET FOREIGN_KEY_CHECKS = 0')
+		for (const [table, rows] of Object.entries(dump)) {
+			await conn.query('DELETE FROM ' + table)
 			if (!rows.length) continue
-
-			for (const row of rows) {
-				for (const key in row) {
-					if (key.indexOf('.') === 0) delete row[key]
-				}
-			}
-
-			const keys = Object.keys(rows[0])
-			if (keys.some(key => ~key.indexOf('date_'))) {
-				for (const row of rows) {
-					for (const key in row) {
-						if (~key.indexOf('date_')) row[key] = ImpExp.convertISODateToMySQL(row[key])
-					}
-				}
-			}
-			await conn.query(`TRUNCATE TABLE ${table}`)
-			await conn.query(`SET SESSION time_zone = @@session.time_zone;`)
-
-			const bulk = new BulkInserter(conn, table, keys);
-			for (const row of rows) await bulk.insert(Object.values(row).map((value, i) => {
-				if (value === null) return null
-				if (value?.type == "Buffer") return value.data[0]
-				if (~keys[i].indexOf('date_')) return value			
-				return value
+			const keys = columns(rows[0])
+			const bulk = new BulkInserter(conn, table, keys)
+			for (const row of rows) await bulk.insert(keys.map(key => {
+				const value = row[key]
+				if (value?.type === 'Buffer') return value.data[0]
+				return key.startsWith('date_') ? ImpExp.convertISODateToMySQL(value) : value
 			}))
 			await bulk.flush()
 		}
-		await conn.query(`SET FOREIGN_KEY_CHECKS = 1`)
 	} finally {
-		await conn.release()
+		try {
+			await conn.query('SET FOREIGN_KEY_CHECKS = 1')
+		} catch (error) {
+			conn.destroy()
+			throw error
+		}
 	}
-} 
+}

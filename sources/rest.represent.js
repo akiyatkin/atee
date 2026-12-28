@@ -5,7 +5,7 @@ import unique from '/-nicked/unique.js'
 import words from '/-words/words.js'
 import date from '/-words/date.html.js'
 import represent from "/-sources/represent.js"
-import Recalc from "/-sources/Recalc.js"
+import rest_recalc from "/-sources/rest.recalc.js"
 import Sources from "/-sources/Sources.js"
 
 import Consciousness from "/-sources/Consciousness.js"
@@ -351,33 +351,16 @@ rest.addAction('set-represent_sheets', ['admin','checkrecalc'], async view => {
 	const source_id = await view.get('source_id#required')
 	const source = await Sources.getSource(db, source_id)
 	const newvalue = !source.represent_sheets + 0
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		UPDATE sources_sources 
 		SET represent_sheets = :newvalue
    		WHERE source_id = :source_id
-	`, {source_id, newvalue})
+	`, {source_id, newvalue}, async db => {
+		await Consciousness.recalcRepresentSheet(db)
+		await Consciousness.recalcMaster(db)
+	})
 
 	view.data.cls = {main: `represent-${source.represent_source}`, custom: defcustom(newvalue)}
-
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items
-		
-		await Consciousness.recalcRepresentSheet(db)
-		//await Consciousness.recalcRepresentCol(db)
-		await Consciousness.recalcMaster(db)
-		return
-
-		
-		await Consciousness.recalcWinner_bySource(db, source_id)//await Consciousness.recalcWinner(db)
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch_bySource(db, source_id) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
-
 	return view.ret()
 })
 // rest.addAction('set-represent_rows', ['admin'], async view => {
@@ -412,63 +395,32 @@ rest.addAction('set-represent_sheets', ['admin','checkrecalc'], async view => {
 // 	view.data.cls = represent.calcCls(source.represent_source, newvalue)
 // 	return view.ret()
 // })
-rest.addAction('set-represent_cols', ['admin'], async view => {
+rest.addAction('set-represent_cols', ['admin','checkrecalc'], async view => {
 	const db = await view.get('db')
 	const source_id = await view.get('source_id#required')
 	const source = await Sources.getSource(db, source_id)
 	const newvalue = !source.represent_cols + 0
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		UPDATE sources_sources 
 		SET represent_cols = :newvalue
    		WHERE source_id = :source_id
-	`, {source_id, newvalue})
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items
-
-		//await Consciousness.recalcRepresentSheet(db)
+	`, {source_id, newvalue}, async db => {
 		await Consciousness.recalcRepresentCol_bySource(db, source_id)
 		await Consciousness.recalcMaster(db)
-		return
-
-		await Consciousness.recalcWinner_bySource(db, source_id)//await Consciousness.recalcWinner(db)
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch_bySource(db, source_id) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
+	})
 	view.data.cls = represent.calcCls(source.represent_source, newvalue)
 	return view.ret()
 })
-rest.addAction('set-represent_cells', ['admin'], async view => {
+rest.addAction('set-represent_cells', ['admin','checkrecalc'], async view => {
 	const db = await view.get('db')
 	const source_id = await view.get('source_id#required')
 	const source = await Sources.getSource(db, source_id)
 	const newvalue = !source.represent_cells + 0
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		UPDATE sources_sources 
 		SET represent_cells = :newvalue
    		WHERE source_id = :source_id
-	`, {source_id, newvalue})
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items
-
-		//await Consciousness.recalcRepresentSheet(db)
-		//await Consciousness.recalcRepresentCol_bySource(db, source_id)
-		await Consciousness.recalcMaster(db)
-		return
-
-		await Consciousness.recalcWinner_bySource(db, source_id)//await Consciousness.recalcWinner(db)
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch_bySource(db, source_id) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
+	`, {source_id, newvalue}, Consciousness.recalcMaster)
 	view.data.cls = represent.calcCls(source.represent_source, newvalue)
 	return view.ret()
 })
@@ -513,38 +465,19 @@ rest.addAction('set-represent_sheet', ['admin','checkrecalc','setaccess'], async
 	
 	const newvalue = getCustomSwitch(sheet.represent_custom_sheet, source.represent_sheets)
 	
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		INSERT INTO sources_custom_sheets (source_id, sheet_title, represent_custom_sheet)
    		VALUES (:source_id, :sheet_title, :newvalue)
    		ON DUPLICATE KEY UPDATE represent_custom_sheet = VALUES(represent_custom_sheet)
-	`, {...sheet, newvalue})
+	`, {...sheet, newvalue}, async db => {
+		await Consciousness.recalcRepresentSheet_bySheet(db, sheet.source_id, sheet.sheet_index)
+		await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
+	})
 	
 	view.data.cls = represent.calcCls(source.represent_source, newvalue, source.represent_sheets)
-	
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items		
-
-		await Consciousness.recalcRepresentSheet_bySheet(db, sheet.source_id, sheet.sheet_index)
-		//await Consciousness.recalcRepresentCol(db)
-		await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
-		return
-		
-		
-		
-		await Consciousness.recalcWinner_bySheet(db, sheet.source_id, sheet.sheet_index)//await Consciousness.recalcWinner(db)
-
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch_bySheet(db, sheet.source_id, sheet.sheet_index) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
-	
 	return view.ret()
 })
-rest.addAction('set-represent_source', ['admin'], async view => {
+rest.addAction('set-represent_source', ['admin','checkrecalc'], async view => {
 	const db = await view.get('db')
 	const source_id = await view.get('source_id#required')
 	const source = await Sources.getSource(db, source_id)
@@ -553,29 +486,11 @@ rest.addAction('set-represent_source', ['admin'], async view => {
 
 	const newvalue = getCustomSwitch(value, value)
 	
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		UPDATE sources_sources 
 		SET represent_source = :newvalue
    		WHERE source_id = :source_id
-	`, {source_id, newvalue})
-
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items
-
-		//await Consciousness.recalcRepresentSheet(db)
-		//await Consciousness.recalcRepresentCol_bySource(db, source_id)
-		await Consciousness.recalcMaster(db)
-		return
-
-		await Consciousness.recalcWinner_bySource(db, source_id)//await Consciousness.recalcWinner(db)
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch_bySource(db, source_id) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
+	`, {source_id, newvalue}, Consciousness.recalcMaster)
 	view.data.cls = represent.calcCls(
 		1, 
 		newvalue, 
@@ -583,7 +498,7 @@ rest.addAction('set-represent_source', ['admin'], async view => {
 	)
 	return view.ret()
 })
-rest.addAction('set-represent_entity', ['admin'], async view => {
+rest.addAction('set-represent_entity', ['admin','checkrecalc'], async view => {
 	const db = await view.get('db')
 	const entity_id = await view.get('entity_id#required')
 	const entity = await Sources.getEntity(db, entity_id)
@@ -592,29 +507,11 @@ rest.addAction('set-represent_entity', ['admin'], async view => {
 
 	const newvalue = getCustomSwitch(value, value)
 	
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		UPDATE sources_props 
 		SET represent_prop = :newvalue
    		WHERE prop_id = :entity_id
-	`, {entity_id, newvalue})
-
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items
-
-		//await Consciousness.recalcRepresentSheet(db)
-		//await Consciousness.recalcRepresentCol_bySource(db, source_id)
-		await Consciousness.recalcMaster(db)
-		return
-
-		await Consciousness.recalcWinner(db)//await Consciousness.recalcWinner(db)
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
+	`, {entity_id, newvalue}, Consciousness.recalcMaster)
 	view.data.cls = represent.calcCls(
 		1, 
 		newvalue, 
@@ -623,7 +520,7 @@ rest.addAction('set-represent_entity', ['admin'], async view => {
 	return view.ret()
 })
 
-rest.addAction('set-represent_prop', ['admin'], async view => {
+rest.addAction('set-represent_prop', ['admin','checkrecalc'], async view => {
 	const db = await view.get('db')
 	
 	const prop_id = await view.get('prop_id#required')
@@ -637,31 +534,11 @@ rest.addAction('set-represent_prop', ['admin'], async view => {
 
 	const newvalue = Number(!value)
 	
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		UPDATE sources_props 
 		SET represent_prop = :newvalue
    		WHERE prop_id = :prop_id
 	`, {prop_id, newvalue})
-
-
-	Recalc.recalc(async (db) => {
-		//await Consciousness.recalcEntitiesPropId(db)
-		//await Consciousness.recalcMulti(db)
-		//await Consciousness.recalcTexts(db)
-		//await Consciousness.recalcKeyIndex(db)
-		//await Consciousness.insertItems(db) //insert items		
-
-		//await Consciousness.recalcRepresentSheet(db)
-		//await Consciousness.recalcRepresentCol_bySource(db, source_id)
-		//await Consciousness.recalcMaster(db)
-		return
-
-		
-		await Consciousness.recalcWinner(db)//await Consciousness.recalcWinner(db)
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-	}, true)
 	view.data.cls = `${defcustom(newvalue)}`
 	return view.ret()
 })
@@ -760,7 +637,7 @@ rest.addAction('set-represent_prop', ['admin'], async view => {
 // 	return view.ret()
 // })
 
-rest.addAction('set-represent_col', ['admin'], async view => {
+rest.addAction('set-represent_col', ['admin','checkrecalc'], async view => {
 	const db = await view.get('db')
 	const source_id = await view.get('source_id#required')
 	const col_title = await view.get('col_title#required')
@@ -773,30 +650,14 @@ rest.addAction('set-represent_col', ['admin'], async view => {
 	const newvalue = getCustomSwitch(value, source.represent_cols)
 
 	
-	await db.exec(`
+	await rest_recalc.saveChange(view, `
 		INSERT INTO sources_custom_cols (source_id, sheet_title, col_title, represent_custom_col)
    		VALUES (:source_id, :sheet_title, :col_title, :newvalue)
    		ON DUPLICATE KEY UPDATE represent_custom_col = VALUES(represent_custom_col)
-	`, {...col, newvalue})
-
-	Recalc.recalc(async (db) => {
-		// await Consciousness.recalcEntitiesPropId(db)
-		// await Consciousness.recalcMulti(db)
-		// await Consciousness.recalcTexts(db)
-		// await Consciousness.recalcKeyIndex(db)
-		// await Consciousness.insertItems(db)		
-		//await Consciousness.recalcRepresentSheet(db)
+	`, {...col, newvalue}, async db => {
 		await Consciousness.recalcRepresentCol_bySource(db, sheet.source_id)
 		await Consciousness.recalcMaster_bySheet(db, sheet.source_id, sheet.sheet_index)
-		return
-
-		
-		await Consciousness.recalcWinner_bySheet(db, sheet.source_id, sheet.sheet_index)
-
-		//await Consciousness.recalcAppear(db)
-		//Consciousness.recalcRowSearch(db) //Асинхронно расчитывается, не зависит от расчёта represent
-		//await Consciousness.recalcItemSearch_bySheet(db, sheet.source_id, sheet.sheet_index) //Асинхронно расчитывается, не зависит от расчёта represent		
-	}, true)
+	})
 	view.data.cls = represent.calcCls(col.represent_col, newvalue, source.represent_source)
 	col.cls = represent.calcCls(
 		source.represent_source && sheet.represent_sheet, 

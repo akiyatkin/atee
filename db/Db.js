@@ -77,9 +77,24 @@ export class Db {
 		this.reconnectAttempts = 0;
 		this.maxReconnectAttempts = 3;
 	}
-	async #runTransaction(callback) {
-		if (!this.pool?.getConnection) throw new Error('Для транзакции нужен пул. Вложенные транзакции не поддерживаются.')
+	#canBegin = false
+	async withConnection(callback) {
 		const conn = await this.pool.getConnection()
+		const db = new Db()
+		db.pool = conn
+		db.#canBegin = true
+		try {
+			return await callback(db)
+		} finally {
+			db.pool = null
+			conn.release()
+		}
+	}
+	async #runTransaction(callback) {
+		if (this.pool?.getConnection) return this.withConnection(db => db.#runTransaction(callback))
+		if (!this.#canBegin) throw new Error('Вложенные транзакции не поддерживаются.')
+		const conn = this.pool
+		this.#canBegin = false
 		try {
 			await conn.beginTransaction()
 			const result = await callback(conn)
@@ -94,13 +109,18 @@ export class Db {
 			}
 			throw error
 		} finally {
-			conn.release()
+			this.#canBegin = true
 		}
+	}
+	// Явное участие в транзакции вызывающего кода без вложенного COMMIT.
+	useTransaction(callback) {
+		return this.inTransaction ? callback(this) : this.withTransaction(callback)
 	}
 	async withTransaction(callback) {
 		return this.#runTransaction(async conn => {
 			const tx = new Db()
 			tx.pool = conn
+			tx.inTransaction = true
 			try {
 				return await callback(tx)
 			} finally {

@@ -8,7 +8,8 @@ import BulkInserter from "/-sources/BulkInserter.js"
 //import scheduleDailyTask from "/-sources/scheduleDailyTask.js"
 import scheduleWeekTask from "/-sources/scheduleWeekTask.js"
 import cproc from "@atee/cproc"
-import Recalc from "/-sources/Recalc.js"
+import Recalc from '@atee/recalc'
+import Publication from '/-sources/Recalc.js'
 import Db from "/-db/Db.js"
 const ShopAdmin = {}
 export default ShopAdmin
@@ -1294,7 +1295,7 @@ ShopAdmin.rebuildItems = async (db) => {
 ShopAdmin.recalcIndexGroups = async (db, group_id = null, publish = false) => {
 	console.time('recalcIndexGroups')
 	try {
-		await db.withTransaction(async tx => {
+		await db.useTransaction(async tx => {
 			if (publish) await ShopAdmin.rebuildItems(tx)
 			await rebuildGroupLinks(tx, group_id)
 		})
@@ -1888,12 +1889,16 @@ ShopAdmin.getTable = async (db, items) => {
 	return table
 }
 
+// Самостоятельная правка Shop больше не меняет даты подготовки Sources.
+const needsRestat = (dates, last) => Math.max(dates.date_recalc_finish || 0,
+	dates.date_recalc_publicate || 0, Math.floor(Recalc.status().changed / 1000)) > last
+
 ShopAdmin.checkRestat = async (db) => {
-	const dates = await Recalc.getDates(db)
-	//shop работает с опубликованными материалами date_recalc_publicate, после публикации запускается пересчёт магазина date_recalc_finish
+	const dates = await Publication.getDates(db)
+
 	await cproc(ShopAdmin, 'checkRestat', async () => {
 		const date_restat = await db.col(`select UNIX_TIMESTAMP(max(date_restat)) from shop_stat`)
-		if (dates.date_recalc_finish > date_restat) {
+		if (needsRestat(dates, date_restat)) {
 			console.log('shop_recalcStat')
 			await db.affectedRows(`CALL shop_recalcStat()`)
 		}
@@ -1903,12 +1908,13 @@ ShopAdmin.scheduleDailyRestat = async (time = '01:09', weekdays = [1,2,3,4,5,6,7
 	console.log('ShopAdmin.scheduleDailyRestat', time, weekdays)
 
 	scheduleWeekTask(time, async () => {
+		if (Recalc.isBusy()) return
 		const db = await new Db().connect()
 		
-		const dates = await Recalc.getDates(db)
-		//shop работает с опубликованными материалами date_recalc_publicate, после публикации запускается пересчёт магазина date_recalc_finish
+		const dates = await Publication.getDates(db)
+
 		const date_restat = await db.col(`select UNIX_TIMESTAMP(max(date_restat)) from shop_stat`)
-		if (dates.date_recalc_finish > date_restat) {
+		if (needsRestat(dates, date_restat)) {
 			console.log('shop_recalcStat')
 			await db.affectedRows(`CALL shop_recalcStat()`)
 		} else {

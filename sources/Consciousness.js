@@ -668,7 +668,11 @@ Consciousness.recalcMulti = async (db) => { //prop_id может не быть, 
 	`)
 	await Consciousness.recalcMulti_list(db, list)
 }
-Consciousness.recalcMulti_list = async (db, list) => {
+Consciousness.recalcMulti_list = (db, list) => {
+	if (!list.length) return
+	return db.useTransaction(tx => replaceMulti(tx, list))
+}
+const replaceMulti = async (db, list) => {
 	const delete_sources_cells = new BulkDeleter(db, 'sources_cells', ['source_id', 'sheet_index', 'row_index', 'col_index'])
 	for (const {source_id, sheet_index, row_index, col_index, text, cnt, multi} of list) {		
 		await delete_sources_cells.delete([source_id, sheet_index, row_index, col_index])
@@ -833,75 +837,7 @@ Consciousness.recalcMulti_bySheet = async (db, source_id, sheet_index) => {
 	// }
 }
 
-Consciousness.recalcTexts_byProp = async (db, prop_id, oldprop) => {
-	const prop = await Sources.getProp(db, prop_id)
-
-
-	//text актуализировали
-	await db.exec(`
-		UPDATE sources_cells ce, sources_cols co
-			LEFT JOIN sources_props pr on (pr.prop_id = co.prop_id)
-		SET 
-			ce.value_id = null, 
-			ce.number = null, 
-			ce.pruning = 0
-		WHERE co.prop_id = :prop_id
-			AND ce.source_id = co.source_id
-			AND ce.col_index = co.col_index
-			AND ce.sheet_index = co.sheet_index
-			AND 
-				(
-					((pr.type = 'text' OR pr.type is null)
-						-- AND (
-						-- 	ce.value_id IS NOT NULL 
-						-- 	OR ce.number IS NOT NULL 
-						-- )
-					)
-				)
-	`, {prop_id})
-
-	//text актуализировали
-	const list = await db.all(`
-		SELECT 
-			co.source_id,
-			co.sheet_index, 
-			co.col_index, 
-			ce.row_index,
-			ce.multi_index,
-			ce.text, 
-			pr.type,
-			pr.lettercase,
-			pr.scale,
-			-- CASE
-			-- 	WHEN pr.type = 'value' THEN ce.nick
-			-- 	ELSE null
-			-- END AS nick,
-			pr.multi + 0 as multi,
-			pr.prop_title
-		FROM sources_cells ce, sources_cols co
-			LEFT JOIN sources_props pr on (pr.prop_id = co.prop_id)
-		WHERE co.prop_id = :prop_id
-			AND ce.source_id = co.source_id
-			AND ce.col_index = co.col_index
-			AND ce.sheet_index = co.sheet_index
-			AND 
-				(
-					(pr.type = 'value' 
-						AND (
-							ce.value_id IS NULL 
-						)
-					)
-				
-				OR
-					(pr.type = 'number' 
-						${oldprop?.scale != prop?.scale ? '' : 'AND (ce.number IS NULL) '}
-					)
-					
-				)
-	`, {prop_id})
-	await Consciousness.setListCellType(db, list)
-	
-}
+Consciousness.recalcTexts_byProp = (db, prop_id) => Consciousness.recalcTexts(db, {prop_id, allNumbers: true})
 
 Consciousness.recalcTexts_bySource = async (db, source_id) => {
 	console.time('recalcTexts_bySource text')
@@ -1044,7 +980,9 @@ Consciousness.recalcTexts_bySheet = async (db, source_id, sheet_index) => {
 	await Consciousness.setListCellType(db, list)
 	
 }
-Consciousness.recalcTexts = async (db) => {
+Consciousness.recalcTexts = async (db, {prop_id, allNumbers = false} = {}) => {
+	const params = prop_id === undefined ? null : {prop_id}
+	const filter = params ? 'AND co.prop_id = :prop_id' : ''
 	await db.exec(`
 		UPDATE sources_cells ce, sources_cols co
 			LEFT JOIN sources_props pr on (pr.prop_id = co.prop_id)
@@ -1052,11 +990,11 @@ Consciousness.recalcTexts = async (db) => {
 			ce.value_id = null, 
 			ce.number = null, 
 			ce.pruning = 0
-		WHERE ce.source_id = co.source_id
+		WHERE ce.source_id = co.source_id ${filter}
 			AND ce.col_index = co.col_index
 			AND ce.sheet_index = co.sheet_index
 			AND (pr.type = 'text' OR pr.type is null)
-	`)
+	`, params)
 	const list = await db.all(`
 		SELECT 
 			co.source_id,
@@ -1068,23 +1006,19 @@ Consciousness.recalcTexts = async (db) => {
 			pr.type,
 			pr.lettercase,
 			pr.scale,
-			-- CASE
-			-- 	WHEN pr.type = 'value' THEN ce.nick
-			-- 	ELSE null
-			-- END AS nick,
 			pr.multi + 0 as multi,
 			pr.prop_title
 		FROM sources_cells ce, sources_cols co
 			LEFT JOIN sources_props pr on (pr.prop_id = co.prop_id)
-		WHERE ce.source_id = co.source_id
+		WHERE ce.source_id = co.source_id ${filter}
 			AND ce.col_index = co.col_index
 			AND ce.sheet_index = co.sheet_index
 			AND (
 				(pr.type = 'value' AND ce.value_id IS NULL)
 				OR
-				(pr.type = 'number' AND ce.number IS NULL)
+				(pr.type = 'number' ${allNumbers ? '' : 'AND ce.number IS NULL'})
 			)
-	`)
+	`, params)
 	await Consciousness.setListCellType(db, list)
 }
 // Consciousness.recalcTextsDirect = async (db, source) => { //depricated use recalcTexts
@@ -2734,8 +2668,8 @@ Consciousness.insertWitems = async (db, items) => {
 	await rows.flush()
 }
 Consciousness.recalcWinner = async (db) => {
-	console.time('recalcWinner')
-	await db.withTransaction(async tx => {
+	const started = performance.now()
+	await db.useTransaction(async tx => {
 		const conn = tx.pool
 		await conn.query(`DELETE FROM sources_wcells`)
 		await conn.query(`DELETE FROM sources_wtexts`)
@@ -2883,12 +2817,12 @@ Consciousness.recalcWinner = async (db) => {
 			and wi.col_index = ce.col_index
 		GROUP BY wi.entity_id, wi.key_id
 	`)
-	console.timeLog('recalcWinner')
-	await db.withTransaction(async tx => {
+	console.log('recalcWinner до записи поиска, мс', Math.round(performance.now() - started))
+	await db.useTransaction(async tx => {
 		await tx.exec('DELETE FROM sources_witems')
 		await Consciousness.insertWitems(tx, items)
 	})
-	console.timeEnd('recalcWinner')
+	console.log('recalcWinner всего, мс', Math.round(performance.now() - started))
 }
 
 Consciousness.recalcWinner_bySheet = async (db, source_id, sheet_index) => {

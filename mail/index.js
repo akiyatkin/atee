@@ -1,3 +1,4 @@
+import { createToSupport } from './support.js'
 import nodemailer from 'nodemailer'
 import fs from 'node:fs/promises'
 import config from '@atee/config'
@@ -19,19 +20,7 @@ const Mail = {
 		const info = transport.sendMail(message).catch(err => console.log('Mail.saveSend', err))
 		return info
 	},
-	toSupport: (subject, html, email) => {
-		const message = {
-			from: conf.from, 
-			to: conf.support || conf.to,
-			replyTo: null,
-			subject,
-			html
-		}
-		if (email) message.replyTo = email
-
-		const info = Mail.saveSend(message)
-		return info
-	},
+	toSupport: createToSupport(conf, transport && (message => transport.sendMail(message))),
 	toUser: (subject, html, email, replayto) => {
 		if (!replayto) {
 			const r = conf.to.split(',')

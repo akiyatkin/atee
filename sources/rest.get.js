@@ -22,7 +22,8 @@ export default rest
 
 rest.addAction('get-recalc', ['admin'], async view => {
 	const db = await view.get('db')
-	const dates = view.data.dates = await Recalc.getDates(db)
+	view.data.dates = await Recalc.getDates(db)
+	view.data.work = Recalc.status()
 	return view.ret()
 })
 
