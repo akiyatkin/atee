@@ -304,6 +304,46 @@ class Selector {
 		}
 		return true;
 	}
+	static sameValue(a, b) {
+		return a === b || String(a) === String(b)
+	}
+	static itemHasValue(item, prop_nick, value_nick) {
+		const values = item?.[prop_nick]
+		if (!values) return false
+		if (!Array.isArray(values)) return Selector.sameValue(values, value_nick)
+		return values.some(value => Selector.sameValue(value, value_nick))
+	}
+	static setSimilarity(a, b) {
+		const sa = new Set((a || []).map(String))
+		const sb = new Set((b || []).map(String))
+		if (!sa.size || !sb.size) return 0
+		let common = 0
+		for (const value of sa) {
+			if (sb.has(value)) common++
+		}
+		const union = sa.size + sb.size - common
+		return union ? common / union : 0
+	}
+	static sameItem(a, b) {
+		if (a === b) return true
+		if (a?.brendart?.[0] && b?.brendart?.[0]) return a.brendart[0] == b.brendart[0]
+		if (a?.art?.[0] && b?.art?.[0]) return a.art[0] == b.art[0]
+		return false
+	}
+	isValueSelected(item, prop_nick, value_nick) {
+		return Selector.itemHasValue(item, prop_nick, value_nick)
+	}
+	scoreSimilarity(current, candidate, excluded_prop_nick) {
+		const ps = this
+		let score = 0
+		for (const prop_nick of ps.prop_nicks) {
+			if (prop_nick == excluded_prop_nick) continue
+			if (prop_nick == 'art' || prop_nick == 'brendart') continue //Идентификаторы позиции, а не характеристики
+			if (!current?.[prop_nick] || !candidate?.[prop_nick]) continue
+			score += Selector.setSimilarity(current[prop_nick], candidate[prop_nick])
+		}
+		return score
+	}
 	check (titem, item, prop_nicks, isselector = false, installed_prop_nick) {
 		const ps = this
 		
@@ -415,6 +455,32 @@ class Selector {
 	// }
 	getNearestItem (selitem, prop_nick, value_nick) {
 		const ps = this
+		if (!ps.prop_nicks_dynamic.length) {
+			//Статическая модель: позиции заданы в model.items (brendart).
+			//Значение свойства ищем по вхождению, чтобы multi-свойства
+			//разрешались в позицию, у которой это значение есть.
+			const current = selitem || ps.model.items[0]
+			const matches = ps.model.items.filter(base => {
+				return Selector.itemHasValue(base, prop_nick, value_nick)
+			})
+			if (!matches.length) return false
+			const same = matches.find(base => Selector.sameItem(base, current))
+			if (same) {
+				ps.interaction = 1
+				return ps.createItem(same)
+			}
+			let best = matches[0]
+			let bestScore = -Infinity
+			for (const candidate of matches) {
+				const score = ps.scoreSimilarity(current, candidate, prop_nick)
+				if (score > bestScore) {
+					bestScore = score
+					best = candidate
+				}
+			}
+			ps.interaction = 1
+			return ps.createItem(best)
+		}
 		//Все items подходят с текущим next значением, но выбрано selitem
 		//Надо выбрать такой, item, который больше всего похож на selitem но c prop_nick = value_nick
 		const other_prop_nicks = ps.prop_nicks_selector_primary.filter(nick => nick != prop_nick) //другие свойства кроме выбранного
