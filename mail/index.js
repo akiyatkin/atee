@@ -2,7 +2,6 @@ import { createToSupport } from './support.js'
 import nodemailer from 'nodemailer'
 import fs from 'node:fs/promises'
 import config from '@atee/config'
-//import csv from '@atee/csv'
 
 const conf = await config('mail')
 const transport = conf.nodemailer ? nodemailer.createTransport(conf.nodemailer) : false
@@ -15,7 +14,6 @@ const Mail = {
 		return email && email.toLowerCase().match(Mail.emailreg)
 	},
 	saveSend: message => {
-		//csv('data/auto/mail/.mail-v2.csv', message)
 		if (!transport) return false
 		const info = transport.sendMail(message).catch(err => console.log('Mail.saveSend', err))
 		return info

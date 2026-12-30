@@ -21,7 +21,6 @@
     "nodemailer": "^6.7.5"
   },
   "dependencies2": {
-    "@atee/config": "https://gitpkg.now.sh/akiyatkin/atee/config?main",
-    "@atee/csv": "https://gitpkg.now.sh/akiyatkin/atee/csv?main"
+    "@atee/config": "https://gitpkg.now.sh/akiyatkin/atee/config?main"
   }
 }

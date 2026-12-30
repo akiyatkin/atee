@@ -36,3 +36,26 @@ const result = await db.withTransaction(async tx => {
 
 Для совместимости db.transaction(callback) передаёт исходное соединение mysql2
 и возвращает true или false.
+
+## Запуск и проверка соединения
+
+При импорте [Db.js](Db.js) читается [конфигурация db](../config/README.md),
+создаётся пул mysql2/promise и проверяется SELECT 1. Вызов connect() возвращает
+сам объект Db. В версии 1.2.0 при ошибке создания пула этот объект остаётся
+доступен с pool равным false. Для проверки готовности выполните запрос.
+
+```js
+import Db from '/-db/Db.js'
+
+const db = await new Db().connect()
+const ready = await db.col('SELECT 1')
+```
+
+[Переменные REST](rest.db.js) isdb и db и [ответ get-state](rest.js)
+используют результат connect(). При ошибке инициализации get-state может показать
+успешное соединение. Обработчики REST зависят от rest и controller. Для запросов
+через Db.js достаточно config, загрузчика и mysql2.
+
+Для параметризованных запросов executeQuery вызывает execute, для запросов без
+параметров — query. Метод fetch возвращает первую строку или null, all — массив
+строк, col — первое значение или null, colAll — массив значений первой колонки.
