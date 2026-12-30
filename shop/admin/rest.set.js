@@ -1,6 +1,7 @@
 import ShopAdmin from "/-shop/admin/ShopAdmin.js"
 import Shop from "/-shop/Shop.js"
 import nicked from "@atee/nicked"
+
 import Recalc from '@atee/recalc'
 import BulkInserter from "/-sources/BulkInserter.js"
 
@@ -15,9 +16,11 @@ import rest_recalc from '/-sources/rest.recalc.js'
 rest.extra(rest_recalc)
 
 rest.addAction('set-recalc', ['admin','checkrecalc'], async view => { //Пересчитать в aside меню
-	const db = await view.get('db')
 	await Recalc.transaction(tx => ShopAdmin.recalcIndexGroups(tx))
-	await ShopAdmin.checkRestat(db)
+	return view.ret()
+})
+rest.addAction('set-restat', ['admin','checkrecalc'], async view => {
+	await ShopAdmin.restat(true)
 	return view.ret()
 })
 rest.addAction('set-tpl-sub', ['admin','checkrecalc','setaccess'], async view => {
@@ -176,12 +179,10 @@ rest.addAction('set-sample-prop-value-create', ['admin','checkrecalc'], async vi
 	return view.ret()
 })
 rest.addAction('set-prop-delete', ['admin','setaccess'], async view => {
-	const db = await view.get('db')
 	const prop_nick = await view.get('prop_nick')
-	await db.exec(`
+	await Recalc.transaction(tx => tx.exec(`
 		delete from shop_props where prop_nick = :prop_nick
-	`, {prop_nick})
-	Recalc.recalc()
+	`, {prop_nick}))
 
 	return view.ret()
 })
@@ -313,28 +314,24 @@ rest.addAction('set-prop-singlechoice', ['admin','setaccess'], async view => {
 	const prop = await view.get('prop#required')
 	const {prop_nick} = prop
 	const bit = await view.get('bit') || 0
-	const db = await view.get('db')
-	await db.exec(`
+	await Recalc.transaction(tx => tx.exec(`
 		UPDATE shop_props
 		SET ${name} = :bit
 		WHERE prop_nick = :prop_nick
-	`, {prop_nick, bit})
+	`, {prop_nick, bit}))
 
-	Recalc.recalc()
 	return view.ret()
 })
 rest.addAction('set-group-self_cards', ['admin','setaccess'], async view => {
 	const name = 'self_cards'
 	const group_id = await view.get('group_id#required')
 	const bit = await view.get('bit') || 0
-	const db = await view.get('db')
-	await db.exec(`
+	await Recalc.transaction(tx => tx.exec(`
 		UPDATE shop_groups
 		SET ${name} = :bit
 		WHERE group_id = :group_id
-	`, {group_id, bit})
+	`, {group_id, bit}))
 
-	Recalc.recalc()
 	return view.ret()
 })
 rest.addAction('set-group-card', ['admin'], async view => {
@@ -503,7 +500,6 @@ rest.addAction('set-group-delete', ['admin'], async view => {
 })
 rest.addAction('set-group-title', ['admin','setaccess'], async view => {
 	const group_id = await view.get('group_id#required')
-	const db = await view.get('db')
 
 	const group_title = await view.get('group_title')
 	if (~group_title.indexOf('/')) return view.err('Название группы не должно содержать слэш (/) этот символ используется в Ecommerce для обозначения иерархии групп.')
@@ -515,13 +511,12 @@ rest.addAction('set-group-title', ['admin','setaccess'], async view => {
 	// const ready = await Shop.getGroupById(db, ready_id)
 	// if (ready) return view.err('Такая подгруппа уже есть в ' + (ready.parent_title || 'корне каталога'))
 
-	await db.exec(`
+	await Recalc.transaction(tx => tx.exec(`
 		UPDATE shop_groups 
 		SET group_title = :group_title
 		WHERE group_id = :group_id
-	`, {group_id, group_title})
+	`, {group_id, group_title}))
 	view.data.group_title = group_title
-	Recalc.recalc()
 	return view.ret()
 })
 
@@ -538,13 +533,12 @@ rest.addAction('set-group-nick', ['admin','setaccess'], async view => {
 	const ready = await Shop.getGroupById(db, ready_id)
 	if (ready) return view.err('Такая подгруппа уже есть в ' + (ready.parent_title || 'корне каталога'))
 
-	await db.exec(`
+	await Recalc.transaction(tx => tx.exec(`
 		UPDATE shop_groups 
 		SET group_nick = :group_nick
 		WHERE group_id = :group_id
-	`, {group_id, group_nick})
+	`, {group_id, group_nick}))
 	view.data.next_nick = group_nick
-	Recalc.recalc()
 	return view.ret()
 })
 rest.addAction('set-group-ordain', ['admin'], async view => {

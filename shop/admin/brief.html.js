@@ -144,7 +144,7 @@ export const PLOP = (data, env) => `
 	</div>
 	<script type="module">
 		const plot = ${JSON.stringify(data.plot)}
-		const preset = "${env.bread.get.preset}"
+		const preset = ${JSON.stringify(data.preset || "")}
 		const labels = plot.label
 		const pastelColors = [
 		  '#FFB3BA',  // Пастельный розовый
@@ -194,7 +194,7 @@ export const PLOP = (data, env) => `
 			data.datasets = [
 				{
 					label: 'Без Фильтров',
-					data: plot.data.withfilters.map((num, i) => plot.data.poscount[i] - num),
+					data: (plot.data.withfilters || []).map((num, i) => num == null ? null : plot.data.poscount[i] - num),
 					backgroundColor: pastelColors[1]+'aa'
 				
 				}
@@ -202,8 +202,8 @@ export const PLOP = (data, env) => `
 		} else if (preset == 'noall') {
 			data.datasets = [
 				{
-					label: 'Без Фильтров',
-					data: plot.data.withall.map((num, i) => plot.data.poscount[i] - num),
+					label: 'Без всего',
+					data: (plot.data.withall || []).map((num, i) => num == null ? null : plot.data.poscount[i] - num),
 					backgroundColor: pastelColors[1]+'aa'
 				
 				}
@@ -211,7 +211,7 @@ export const PLOP = (data, env) => `
 		} else if (preset == 'orders') {
 			data.datasets = [
 				{
-					label: 'Корзи',
+					label: 'Корзин',
 					data: plot.data.basketcount,
 					backgroundColor: pastelColors[0]+'aa'
 				
@@ -261,6 +261,7 @@ export const PLOP = (data, env) => `
 		*/
 		
 		data.datasets.forEach((dataset, i) => {
+			dataset.data ??= []
 			dataset.borderColor = 'black'
 			dataset.borderWidth = 0.1
 			dataset.fill = true
@@ -283,6 +284,8 @@ export const PLOP = (data, env) => `
 `
 const getTitle = (data, env) => `${data.group?.group_title||'<i>Корень</i>'} ${env.bread.get.detail == 'source' ? data.source?.source_title || '' : ''} ${env.bread.get.detail == 'brand' ? data.brand?.brand_title || '': ''}`
 export const TABLE = (data, env) => err(data, env) || `
+	<p>${data.snapshot ? 'Каталог на ' + ddd.dmyhi(data.snapshot.date_restat) : 'Снимка каталога пока нет'}. ${field.button({label:'Обновить статистику каталога', action:'/-shop/admin/set-restat', reload:true})}</p>
+	<p>Корзины и заказы за текущий месяц. Спрос и ссылки на позиции учитывают текущие связи каталога.</p>
 	<style>
 		${env.scope} .red {
 			color: FireBrick;
@@ -353,13 +356,13 @@ export const TABLE = (data, env) => err(data, env) || `
 	</div>
 `
 const showStatHead = (data, env) => `
-	<td title="Актуальность">Актуально</td>
+	<td title="Актуальность цен">Дата прайса</td>
 	<td title="Позиций">Поз</td>
 	<td title="Моделей">Мод</td>
 	<td title="Групп">Грп</td>
 	<td title="Брендов">Брн</td>
 	<td title="Фильтров">Флт</td>
-	<td title="Источников">Ист</td>
+	<td title="Все источники данных о позициях этой строки, включая выбранный источник">Ист</td>
 	
 	<td title="Позиций со всеми важными свойствами и фильтрами">ОК</td>
 	<td title="Позиций без фильтров">БФ</td>
@@ -378,7 +381,7 @@ const showRow = (data, env, group, stat) => `
 		<!-- <th>${stat.year}</th>
 		<th>${MONTH[stat.month]}</th> -->
 		<td>${stat.brand_title ? showBrandLink(data, env, stat) : stat.group_title ? showGroupLink(data, env, stat) : showSourceLink(data, env, stat)}</td>
-		${showStatTds(data, env, group, stat)}
+		${stat.poscount == null ? `<td colspan="14">Нет в снимке</td><td>${stat.basketcount}</td><td>${stat.ordercount}</td>` : showStatTds(data, env, group, stat)}
 	</tr>
 `
 
@@ -387,7 +390,7 @@ const showStatTds = (data, env, group, stat = {}) => `
 	<td><a href="poss?source_id=${stat?.source_id || ''}&group_id=${group?.group_id || ''}&m=${stat.brand_nick?'brend.'+stat.brand_nick+'=1':''}">${stat.poscount ?? '&mdash;'}</a></td>
 	<td>${stat.modcount ?? '&mdash;'}</td>
 	<td>${stat.groupcount ?? '&mdash;'}</td>
-	<td>${stat.brandcount ?? '&mdash;'}</th>
+	<td>${stat.brandcount ?? '&mdash;'}</td>
 	<td>${stat.filtercount ?? '&mdash;'}</td>
 	<td>${stat.sourcecount ?? '&mdash;'}</td>
 	

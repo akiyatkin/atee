@@ -12,7 +12,6 @@ import Publication from '/-sources/Recalc.js'
 import Consciousness from "/-sources/Consciousness.js"
 import PerformanceMonitor from "./PerformanceMonitor.js"
 import represent from "/-sources/represent.js"
-import Db from "/-db/Db.js"
 
 const Sources = {}
 const conf = await config('sources')
@@ -176,22 +175,22 @@ Sources.recalcWinnerAppearSearch = async db => {
 }
 
 
-Sources.scheduleDailyRenovate = (time = '01:09', weekdays = [1,2,3,4,5,6,7]) => {	
-	console.log('Sources.scheduleDailyRenovate', time, weekdays)
-	scheduleWeekTask(time, async () => {
-		if (Recalc.isBusy()) return false
-		const rest_sources = await import("/-sources/rest.js").then(r => r.default)
-		const data = await rest_sources.data('set-scheduled-renovate')
-		console.log('Sources.scheduleDailyRenovate', data.result)
+Sources.renovateScheduled = async () => {
+	if (Recalc.isBusy()) return false
+	const { default: rest } = await import("/-sources/rest.js")
+	const data = await rest.data('set-scheduled-renovate')
+	if (!data.result) throw Error(data.msg || 'Актуализация прервана')
 
-		console.time('OPTIMIZE')
-		const db = await new Db().connect()
-		//console.log('Выполнена перестройка индексов (Full Text Index size trouble) ')
-		await db.exec('OPTIMIZE TABLE sources_rows, sources_witems')
-		console.timeEnd('OPTIMIZE')
-
-		return data.result
-	}, weekdays)
+	// OPTIMIZE делает неявный COMMIT. Обслуживаем FULLTEXT отдельно от публикации.
+	await Recalc.run(async db => {
+		const rows = await db.all('OPTIMIZE TABLE sources_rows, sources_witems')
+		const error = rows.find(row => row.Msg_type === 'error')
+		if (error) throw Error(error.Msg_text)
+	})
+	return data.result
+}
+Sources.scheduleDailyRenovate = (time = '01:09', weekdays = [1,2,3,4,5,6,7]) => {
+	scheduleWeekTask(time, Sources.renovateScheduled, weekdays)
 }
 
 // Sources.recalcAll = async (db, func) => {

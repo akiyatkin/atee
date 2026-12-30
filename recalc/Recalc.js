@@ -3,17 +3,17 @@ import Access from '/-controller/Access.js'
 
 const Recalc = {}
 const handlers = []
+const afterPublication = []
 let tail = Promise.resolve()
 let timer
 let scheduled = 0
-let changed = 0
 let active = 0
 let started = 0
 let finished = 0
 let revision = 0
 
 Recalc.isBusy = () => active > 0
-Recalc.status = () => ({busy: active > 0, started, finished, revision, scheduled, changed})
+Recalc.status = () => ({busy: active > 0, started, finished, revision, scheduled})
 Recalc.duringWork = async callback => {
 	if (!active) started = Date.now()
 	active++
@@ -53,13 +53,11 @@ Recalc.run = callback => Recalc.duringWork(() => {
 
 const write = async (db, callback) => {
 	try {
-		const result = await db.withTransaction(tx => {
+		return await db.withTransaction(tx => {
 			// Не смешивать кеш запросов транзакции с кешем витрины.
 			tx.toString = () => 'Recalc.transaction'
 			return callback(tx)
 		})
-		changed = Date.now()
-		return result
 	} finally {
 		Access.setAccessTime()
 	}
@@ -69,12 +67,12 @@ Recalc.transaction = callback => Recalc.run(db => write(db, callback))
 
 // Короткие изменения тоже должны обновлять открытые панели администратора.
 Recalc.recalc = () => {
-	changed = Date.now()
-	if (!active) finished = started = changed
+	if (!active) finished = started = Date.now()
 	revision++
 }
 
 Recalc.addPublicate = func => handlers.push(func)
+Recalc.afterPublicate = func => afterPublication.push(func)
 Recalc.cancel = () => {
 	clearTimeout(timer)
 	scheduled = 0
@@ -100,6 +98,11 @@ Recalc.publicate = (prepare, finish) => Recalc.run(async db => {
 		}
 		await finish?.(tx)
 	})
+	// COMMIT уже состоялся. Ошибка обслуживания не означает откат публикации.
+	for (const func of afterPublication) {
+		try { await func(db) }
+		catch (error) { console.error('Recalc.afterPublicate', error) }
+	}
 	return true
 })
 

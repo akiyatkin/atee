@@ -16,7 +16,10 @@ export const ROOT = (data, env) => err(data, env) || `
 				})}
 			</p>
 			<p>
-				Группы пересоберутся согласно выборкам. Пересчитается статистика.
+				Группы пересоберутся согласно выборкам.
+			</p>
+			<p>
+				${field.button({label:'Обновить статистику каталога', action:'/-shop/admin/set-restat', reload:true})}
 			</p>
 		</div>
 		<div>

@@ -20,11 +20,10 @@ const kcproc = (obj, name, key, fn, group = '') => {
 		}
 	} else {
 		store.group = group
-		store.promise = fn(group).then(result => {
+		store.promise = fn(group).finally(() => {
 			delete glob[key]
 			if (!Object.keys(glob).length) delete namesglob[name]
 			if (!Object.keys(namesglob).length) map.delete(obj)
-			return result
 		})
 		return store.promise
 	}

@@ -23,7 +23,7 @@
 		"main:ROOT":"/-shop/admin/main?admin=${env.bread.get.admin ?? ''}",
 		"settings:ROOT":"/-shop/admin/settings?admin=${env.bread.get.admin ?? ''}",
 		"brief:TABLE":"/-shop/admin/brief?detail=${env.bread.get.detail ?? ''}&source_id=${env.bread.get.source_id ?? ''}&brand_nick=${env.bread.get.brand_nick ?? ''}&group_id=${env.crumb.child?.name ?? ''}&admin=${env.bread.get.admin ?? ''}",
-		"brief:PLOP":"/-shop/admin/brief-plop?detail=${env.bread.get.detail ?? ''}&source_id=${env.bread.get.source_id ?? ''}&brand_nick=${env.bread.get.brand_nick ?? ''}&group_id=${env.crumb.child?.name ?? ''}&admin=${env.bread.get.admin ?? ''}",
+		"brief:PLOP":"/-shop/admin/brief-plop?preset=${env.bread.get.preset ?? ''}&detail=${env.bread.get.detail ?? ''}&source_id=${env.bread.get.source_id ?? ''}&brand_nick=${env.bread.get.brand_nick ?? ''}&group_id=${env.crumb.child?.name ?? ''}&admin=${env.bread.get.admin ?? ''}",
 		"inform:ROOT":"/-shop/admin/inform?admin=${env.bread.get.admin ?? ''}",		
 		"shop-manager:YEARS":"/-shop/cart/get-manager-years?status=${env.bread.get.status ?? ''}&admin=${env.bread.get.admin ?? ''}",
 		"shop-manager:MONTHS":"/-shop/cart/get-manager-months?year=${env.crumb.name}&status=${env.bread.get.status ?? ''}&admin=${env.bread.get.admin ?? ''}",

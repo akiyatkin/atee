@@ -36,6 +36,7 @@ rest.addVariable('nicks#required', ['nicks'], (view, nicks) => {
 
 rest.addArgument('count', ['int'])
 rest.addArgument('nick', ['nicked'])
+rest.addArgument('preset', ['nicked'])
 rest.addArgument('detail', ['nicked'])
 
 rest.addArgument('prop_nick', ['nicked'], async (view, prop_nick) => {

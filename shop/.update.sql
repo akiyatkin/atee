@@ -199,106 +199,10 @@ CREATE TABLE IF NOT EXISTS `shop_props` (
 
 -- Data exporting was unselected.
 
--- Dumping structure for procedure kvant63.ru.node.shop_recalcPrev
-DELIMITER //
-CREATE PROCEDURE `shop_recalcPrev`()
-BEGIN 
-
-DECLARE nowYear INT;
-DECLARE nowMonth INT;
-DECLARE prevYear INT;
-DECLARE prevMonth INT;
-
-SELECT YEAR(NOW()), MONTH(NOW()), YEAR(CURRENT_DATE - INTERVAL 1 MONTH), MONTH(CURRENT_DATE - INTERVAL 1 MONTH)
-INTO nowYear, nowMonth, prevYear, prevMonth;
-
-INSERT IGNORE INTO shop_stat_groups_brands (
-	year, month, group_id, brand_nick, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	prevYear, prevMonth, group_id, brand_nick, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-FROM shop_stat_groups_brands WHERE year = nowYear AND month = nowMonth;
-
-INSERT IGNORE INTO shop_stat_groups_sources (
-	year, month, group_id, source_id, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	prevYear, prevMonth, group_id, source_id, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-FROM shop_stat_groups_sources WHERE year = nowYear AND month = nowMonth;
-
-INSERT IGNORE INTO shop_stat_groups (
-	year, month, group_id, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	prevYear, prevMonth, group_id, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-FROM shop_stat_groups WHERE year = nowYear AND month = nowMonth;
-
-
-INSERT IGNORE INTO shop_stat (
-	year, month, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	prevYear, prevMonth, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-FROM shop_stat WHERE year = nowYear AND month = nowMonth;
-
-INSERT IGNORE INTO shop_stat_brands (
-	year, month, brand_nick, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	prevYear, prevMonth, brand_nick, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-FROM shop_stat_brands WHERE year = nowYear AND month = nowMonth;
-
-INSERT IGNORE INTO shop_stat_sources (
-	year, month, source_id, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	prevYear, prevMonth, source_id, 
-	groupcount, poscount, modcount, 
-	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
-	withname, withall, sourcecount, date_cost, basketcount, ordercount
-FROM shop_stat_sources WHERE year = nowYear AND month = nowMonth;
-
-END//
-DELIMITER ;
-
 -- Dumping structure for procedure kvant63.ru.node.shop_recalcStat
 DELIMITER //
 CREATE PROCEDURE `shop_recalcStat`()
-BEGIN 
-
+BEGIN
 
 DECLARE brendart_prop_id INT;
 DECLARE brendmodel_prop_id INT;
@@ -310,30 +214,25 @@ DECLARE descr_prop_id INT;
 
 DECLARE nowYear INT;
 DECLARE nowMonth INT;
-DECLARE prevYear INT;
-DECLARE prevMonth INT;
 
 DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN
-	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_orders;
-	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_keymbs;
-	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_upgroups;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_detail;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_possource_all;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_possource;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_posfilter;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_pg;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_pos;
 	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_filters;
-	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_keysources;
+	DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_upgroups;
 	RESIGNAL;
 END;
 
+IF NOT @@in_transaction THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'shop_recalcStat: transaction required';
+END IF;
+
 SET nowYear = YEAR(NOW());
 SET nowMonth = MONTH(NOW());
-
--- DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_orders;
--- DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_keymbs;
--- DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_upgroups;
--- DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_filters;
--- DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_keysources;
-
-
-SELECT YEAR(CURRENT_DATE - INTERVAL 1 MONTH), MONTH(CURRENT_DATE - INTERVAL 1 MONTH)
-INTO prevYear, prevMonth;
 
 SELECT prop_id INTO brendart_prop_id FROM sources_wprops WHERE prop_nick = "brendart";
 SELECT prop_id INTO brendmodel_prop_id FROM sources_wprops WHERE prop_nick = "brendmodel";
@@ -343,634 +242,403 @@ SELECT prop_id INTO name_prop_id FROM sources_wprops WHERE prop_nick = "naimenov
 SELECT prop_id INTO img_prop_id FROM sources_wprops WHERE prop_nick = "images";
 SELECT prop_id INTO descr_prop_id FROM sources_wprops WHERE prop_nick = "opisanie";
 
+IF brendart_prop_id IS NULL THEN
+	SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'shop_recalcStat: brendart not found';
+END IF;
 
-
-CREATE TEMPORARY TABLE IF NOT EXISTS shop_stat_temp_upgroups AS
+CREATE TEMPORARY TABLE shop_stat_temp_upgroups AS
 WITH RECURSIVE upgroups AS (
-    -- Якорная часть: начальная группа
-    SELECT 
-        group_id as group_id,
-        group_id AS up_group_id,
-        self_filters AS up_self_filters,
-        parent_id AS up_parent_id,
-        0 as up_distance
-    FROM shop_groups 
-    
-    UNION ALL
-    
-    -- Рекурсивная часть: идем вверх по иерархии
-    SELECT 
-    		gh.group_id,
-			g.group_id,
-			g.self_filters,
-			g.parent_id,
-			gh.up_distance + 1
-        
-    FROM shop_groups g
-    INNER JOIN upgroups gh ON g.group_id = gh.up_parent_id
+	SELECT group_id, group_id AS up_group_id, self_filters AS up_self_filters,
+		parent_id AS up_parent_id, 0 AS up_distance
+	FROM shop_groups
+	UNION ALL
+	SELECT h.group_id, g.group_id, g.self_filters, g.parent_id, h.up_distance + 1
+	FROM upgroups h JOIN shop_groups g ON g.group_id = h.up_parent_id
 ) SELECT * FROM upgroups;
 
+-- Сначала выбираем ближайший собственный набор, даже если он пуст.
+CREATE TEMPORARY TABLE shop_stat_temp_filters
+(INDEX group_prop (group_id, up_filter_prop_id)) AS
+SELECT h.group_id, p.prop_id AS up_filter_prop_id
+FROM (
+	SELECT group_id, up_group_id, ROW_NUMBER() OVER (PARTITION BY group_id ORDER BY up_distance) AS rn
+	FROM shop_stat_temp_upgroups
+	WHERE up_self_filters = 1
+) h
+JOIN shop_filters f ON h.rn = 1 AND f.group_id = h.up_group_id
+JOIN sources_wprops p ON p.prop_nick = f.prop_nick;
 
-CREATE TEMPORARY TABLE IF NOT EXISTS shop_stat_temp_filters 
-(INDEX idx (group_id, up_filter_prop_id)) AS ( 
--- child-id дай ближайшие фильтры, которые up_group_id, prop_id
-	SELECT 
-		h.group_id,
-		h.up_distance, 
-		h.up_group_id, 
-		p.prop_id AS up_filter_prop_id
-	FROM shop_stat_temp_upgroups h, shop_filters f, sources_wprops p
-	WHERE up_distance = (  -- забираем только тот левел где есть up_self_filters иначе не забираем
-	    SELECT MIN(h2.up_distance)
-	    FROM shop_stat_temp_upgroups h2
-	    WHERE h2.group_id = h.group_id AND h2.up_self_filters = 1
-	)
-	AND f.group_id = h.up_group_id
-	AND p.prop_nick = f.prop_nick
-);
-
-
-CREATE TEMPORARY TABLE IF NOT EXISTS shop_stat_temp_orders AS (
-	SELECT o.order_id, va.value_id AS key_id, o.status
-	FROM shop_orders o, shop_basket b, sources_values va
-	WHERE YEAR(o.dateedit) = nowYear AND MONTH(o.dateedit) = nowMonth
-	AND b.order_id = o.order_id
-	AND va.value_nick = b.brendart_nick
-);
-
-
-CREATE TEMPORARY TABLE IF NOT EXISTS shop_stat_temp_keysources
-(INDEX idx (key_id, source_id)) AS (
-	SELECT DISTINCT
-		wce.source_id,
-		wce.key_id,
-		wce.entity_id
-	FROM
-		sources_wcells wce
-	WHERE wce.entity_id = brendart_prop_id
-);
-
-
-
-CREATE TEMPORARY TABLE IF NOT EXISTS shop_stat_temp_keymbs 
-(INDEX key_group_source_brand (key_id, model_id, brand_id)) AS
-WITH key_ids AS (
-	SELECT DISTINCT
-		wce.key_id,
-		wce.entity_id
-	FROM
-		sources_wcells wce
-	WHERE wce.entity_id = brendart_prop_id
-) 
+-- Позиция и её основные признаки. Бренд у позиции один.
+CREATE TEMPORARY TABLE shop_stat_temp_pos
+(INDEX pos_key (key_id, entity_id)) AS
 SELECT
 	k.key_id,
 	k.entity_id,
-	bm.value_id AS model_id,
-	br.value_id AS brand_id,
-	if(ce.key_id IS NULL, 0, ce.source_id) AS cena_source_id,
-	if(na.key_id IS NULL, 0, 1) AS isname,
-	if(br.key_id IS NULL, 0, 1) AS isbrand,
-	if(im.key_id IS NULL, 0, 1) AS isimg,
-	if(de.key_id IS NULL, 0, 1) AS isdescr
-FROM
-key_ids k
-	LEFT JOIN sources_wvalues bm ON (bm.entity_id = k.entity_id AND k.key_id = bm.key_id AND bm.prop_id = brendmodel_prop_id)
-	LEFT JOIN sources_wvalues br ON (br.entity_id = k.entity_id AND k.key_id = br.key_id AND br.prop_id = brend_prop_id)
-	LEFT JOIN sources_wcells ce ON (ce.entity_id = k.entity_id AND k.key_id = ce.key_id AND ce.prop_id = cena_prop_id)
-	LEFT JOIN sources_wcells na ON (na.entity_id = k.entity_id AND na.key_id = k.key_id AND na.prop_id = name_prop_id)
-	LEFT JOIN sources_wcells im ON (im.entity_id = k.entity_id AND im.key_id = k.key_id AND im.prop_id = img_prop_id)
-	LEFT JOIN sources_wcells de ON (de.entity_id = k.entity_id AND de.key_id = k.key_id AND de.prop_id = descr_prop_id);
+	pb.value_id AS brand_id,
+	IF(ce.key_id IS NULL, 0, ce.source_id) AS cena_source_id,
+	so.date_content,
+	IF(na.key_id IS NULL, 0, 1) AS isname,
+	IF(brc.key_id IS NULL, 0, 1) AS isbrand,
+	IF(im.key_id IS NULL, 0, 1) AS isimg,
+	IF(de.key_id IS NULL, 0, 1) AS isdescr
+FROM (
+	SELECT DISTINCT key_id, entity_id
+	FROM sources_wcells
+	WHERE entity_id = brendart_prop_id
+) k
+LEFT JOIN (
+	SELECT entity_id, key_id, MIN(value_id) AS value_id
+	FROM sources_wvalues
+	WHERE entity_id = brendart_prop_id AND prop_id = brend_prop_id
+	GROUP BY entity_id, key_id
+) pb ON pb.entity_id = k.entity_id AND pb.key_id = k.key_id
+LEFT JOIN sources_wcells ce ON ce.entity_id = k.entity_id AND ce.key_id = k.key_id AND ce.prop_id = cena_prop_id
+LEFT JOIN sources_sources so ON so.source_id = ce.source_id
+LEFT JOIN sources_wcells na ON na.entity_id = k.entity_id AND na.key_id = k.key_id AND na.prop_id = name_prop_id
+LEFT JOIN sources_wcells brc ON brc.entity_id = k.entity_id AND brc.key_id = k.key_id AND brc.prop_id = brend_prop_id
+LEFT JOIN sources_wcells im ON im.entity_id = k.entity_id AND im.key_id = k.key_id AND im.prop_id = img_prop_id
+LEFT JOIN sources_wcells de ON de.entity_id = k.entity_id AND de.key_id = k.key_id AND de.prop_id = descr_prop_id;
 
+CREATE TEMPORARY TABLE shop_stat_temp_possource
+(INDEX key_source (key_id, source_id)) AS
+SELECT DISTINCT key_id, source_id, entity_id
+FROM sources_wcells
+WHERE entity_id = brendart_prop_id;
 
+CREATE TEMPORARY TABLE shop_stat_temp_possource_all
+(INDEX key_source (key_id, source_id)) AS
+SELECT key_id, source_id, entity_id
+FROM shop_stat_temp_possource;
 
+-- Одна проверка фильтров на пару позиция-группа. Пустой набор фильтров выполнен.
+CREATE TEMPORARY TABLE shop_stat_temp_pg
+(INDEX pos_key (key_id)) AS
+SELECT p.key_id, p.entity_id, ig.group_id,
+	COUNT(f.up_filter_prop_id) = COUNT(wc.prop_id) AS filters_ok
+FROM shop_stat_temp_pos p
+JOIN shop_allitemgroups ig ON ig.key_id = p.key_id
+LEFT JOIN shop_stat_temp_filters f ON f.group_id = ig.group_id
+LEFT JOIN sources_wcells wc ON wc.entity_id = p.entity_id AND wc.key_id = p.key_id AND wc.prop_id = f.up_filter_prop_id
+GROUP BY p.key_id, p.entity_id, ig.group_id;
 
-UPDATE shop_stat 
-SET poscount = 0, modcount = 0, 
-	filtercount = 0, brandcount = 0, withfilters = 0, withcost = 0, withbrands = 0, withimg = 0, withdescr = 0,
-	withname = 0, withall = 0, sourcecount = 0, date_cost = 0, basketcount = 0, ordercount = 0
-WHERE year = nowYear AND month = nowMonth;
-REPLACE INTO shop_stat (
-	year, month, groupcount, poscount, modcount, 
+-- Объединение фильтров всех групп позиции для строк без группы.
+CREATE TEMPORARY TABLE shop_stat_temp_posfilter
+(INDEX key_prop (key_id, up_filter_prop_id)) AS
+SELECT DISTINCT pg.key_id, f.up_filter_prop_id
+FROM shop_stat_temp_pg pg
+JOIN shop_stat_temp_filters f ON f.group_id = pg.group_id;
+
+-- Общая детализация без размножения по фильтрам. Не входящая в группы
+-- позиция остаётся одной строкой с group_id = NULL и проходит проверку фильтров.
+CREATE TEMPORARY TABLE shop_stat_temp_detail AS
+SELECT
+	p.key_id,
+	pg.group_id,
+	m.value_id AS model_id,
+	p.brand_id,
+	COALESCE(pg.filters_ok, 1) AS filters_ok_group,
+	COALESCE(MIN(pg.filters_ok) OVER (PARTITION BY p.key_id), 1) AS filters_ok_all,
+	p.cena_source_id,
+	p.date_content,
+	p.isname,
+	p.isbrand,
+	p.isimg,
+	p.isdescr
+FROM shop_stat_temp_pos p
+LEFT JOIN shop_stat_temp_pg pg ON pg.key_id = p.key_id
+LEFT JOIN sources_wvalues m ON m.entity_id = p.entity_id AND m.key_id = p.key_id AND m.prop_id = brendmodel_prop_id;
+
+DELETE FROM shop_stat WHERE year = nowYear AND month = nowMonth;
+INSERT INTO shop_stat (
+	year, month, groupcount, poscount, modcount,
 	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
 	withname, withall, sourcecount, date_cost, basketcount, ordercount
 )
-SELECT 
+SELECT
 	nowYear,
 	nowMonth,
-	COUNT(DISTINCT ig.group_id) AS groupcount,
-	COUNT(DISTINCT k.key_id) AS poscount,
-	COUNT(DISTINCT k.model_id) AS modcount,
-	COUNT(DISTINCT f.up_filter_prop_id) AS filtercount,
-	COUNT(DISTINCT k.brand_id) AS brandcount,
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-		THEN k.key_id END
-	) AS withfilters,
-	
-	COUNT(DISTINCT CASE WHEN k.cena_source_id THEN k.key_id END) as withcost,	
-	COUNT(DISTINCT CASE WHEN k.isbrand THEN k.key_id END) as withbrands,	
-	COUNT(DISTINCT CASE WHEN k.isimg THEN k.key_id END) as withimg,
-	COUNT(DISTINCT CASE WHEN k.isdescr THEN k.key_id END) as withdescr,
-	COUNT(DISTINCT CASE WHEN k.isname THEN k.key_id END) as withname,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-			OR NOT k.cena_source_id
-			OR NOT k.isbrand
-			OR NOT k.isimg
-         OR NOT k.isdescr 
-         OR NOT k.isname 
-		THEN k.key_id END
-	) AS withall,
-	(
-		SELECT COUNT(DISTINCT s.source_id)
-		FROM shop_stat_temp_keysources s
-	) AS sourcecount,
---	COUNT(DISTINCT s.source_id) AS sourcecount,
-	min(cenaso.date_content) as date_cost,
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM shop_stat_temp_orders o
-	) AS basketcount,
--- COUNT(DISTINCT o.order_id) AS basketcount
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM shop_stat_temp_orders o
-		WHERE o.status != 'wait'
-	) AS ordercount
---	COUNT(DISTINCT CASE WHEN o.status != 'wait' THEN o.order_id END) as ordercount,
+	COUNT(DISTINCT d.group_id),
+	COUNT(DISTINCT d.key_id),
+	COUNT(DISTINCT d.model_id),
+	(SELECT COUNT(DISTINCT up_filter_prop_id) FROM shop_stat_temp_posfilter),
+	COUNT(DISTINCT d.brand_id),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_all THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.cena_source_id THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isbrand THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isimg THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isdescr THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isname THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_all AND d.cena_source_id
+		AND d.isbrand AND d.isimg AND d.isdescr AND d.isname THEN d.key_id END),
+	(SELECT COUNT(DISTINCT source_id) FROM shop_stat_temp_possource_all),
+	MIN(d.date_content), 0, 0
+FROM shop_stat_temp_detail d;
 
-FROM shop_stat_temp_keymbs k
--- LEFT JOIN shop_stat_temp_orders o ON (o.key_id = k.key_id
---	LEFT JOIN shop_stat_temp_keysources s ON (s.key_id = k.key_id)
-	LEFT JOIN sources_values va ON va.value_id = k.brand_id
- 	LEFT JOIN sources_sources cenaso ON (cenaso.source_id = k.cena_source_id)
-	LEFT join shop_allitemgroups ig ON (ig.key_id = k.key_id)
-		left join shop_stat_temp_filters f ON (f.group_id = ig.group_id)
-	LEFT JOIN sources_wcells wce ON (wce.key_id = k.key_id and wce.prop_id = f.up_filter_prop_id AND wce.entity_id = k.entity_id);
-
-
-
-UPDATE shop_stat_groups 
-SET poscount = 0, modcount = 0, 
-	filtercount = 0, brandcount = 0, withfilters = 0, withcost = 0, withbrands = 0, withimg = 0, withdescr = 0,
-	withname = 0, withall = 0, sourcecount = 0, date_cost = 0, basketcount = 0, ordercount = 0
-WHERE year = nowYear AND month = nowMonth;
-REPLACE INTO shop_stat_groups (
-	year, month, group_id, groupcount, poscount, modcount, 
+DELETE FROM shop_stat_groups WHERE year = nowYear AND month = nowMonth;
+INSERT INTO shop_stat_groups (
+	year, month, group_id, groupcount, poscount, modcount,
 	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
 	withname, withall, sourcecount, date_cost, basketcount, ordercount
 )
-SELECT 
+SELECT
 	nowYear,
 	nowMonth,
-	ig.group_id, 
-	(SELECT COUNT(*) FROM shop_stat_temp_upgroups h WHERE h.up_group_id = ig.group_id) AS groupcount,
-	COUNT(DISTINCT k.key_id) AS poscount,
-	COUNT(DISTINCT k.model_id) AS modcount,
-	COUNT(DISTINCT f.up_filter_prop_id) AS filtercount,
-	COUNT(DISTINCT k.brand_id) AS brandcount,
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-		THEN k.key_id END
-	) AS withfilters,
-	
-	COUNT(DISTINCT CASE WHEN k.cena_source_id THEN k.key_id END) as withcost,	
-	COUNT(DISTINCT CASE WHEN k.isbrand THEN k.key_id END) as withbrands,	
-	COUNT(DISTINCT CASE WHEN k.isimg THEN k.key_id END) as withimg,
-	COUNT(DISTINCT CASE WHEN k.isdescr THEN k.key_id END) as withdescr,
-	COUNT(DISTINCT CASE WHEN k.isname THEN k.key_id END) as withname,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-			OR NOT k.cena_source_id
-			OR NOT k.isbrand
-			OR NOT k.isimg
-         OR NOT k.isdescr 
-         OR NOT k.isname 
-		THEN k.key_id END
-	) AS withall,
-	(
-		SELECT COUNT(DISTINCT kso.source_id)
-		FROM 
-			shop_stat_temp_keysources kso,
-			shop_allitemgroups igr
-		WHERE igr.key_id = kso.key_id AND igr.group_id = ig.group_id
-	) AS sourcecount,
---	COUNT(DISTINCT s.source_id) AS sourcecount,
-	min(cenaso.date_content) as date_cost,
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_allitemgroups igr
-		WHERE igr.key_id = o.key_id AND igr.group_id = ig.group_id
-	) AS basketcount,
--- COUNT(DISTINCT o.order_id) AS basketcount
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_allitemgroups igr
-		WHERE igr.key_id = o.key_id AND igr.group_id = ig.group_id AND o.status != 'wait'
-	) AS ordercount
---	COUNT(DISTINCT CASE WHEN o.status != 'wait' THEN o.order_id END) as ordercount,
+	d.group_id,
+	0,
+	COUNT(DISTINCT d.key_id),
+	COUNT(DISTINCT d.model_id),
+	COALESCE(gf.n, 0),
+	COUNT(DISTINCT d.brand_id),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_group THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.cena_source_id THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isbrand THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isimg THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isdescr THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isname THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_group AND d.cena_source_id
+		AND d.isbrand AND d.isimg AND d.isdescr AND d.isname THEN d.key_id END),
+	COALESCE(gs.n, 0),
+	MIN(d.date_content), 0, 0
+FROM shop_stat_temp_detail d
+LEFT JOIN (
+	SELECT group_id, COUNT(*) AS n
+	FROM shop_stat_temp_filters
+	GROUP BY group_id
+) gf ON gf.group_id = d.group_id
+LEFT JOIN (
+	SELECT pg.group_id, COUNT(DISTINCT ps.source_id) AS n
+	FROM shop_stat_temp_pg pg
+	JOIN shop_stat_temp_possource_all ps ON ps.key_id = pg.key_id AND ps.entity_id = pg.entity_id
+	GROUP BY pg.group_id
+) gs ON gs.group_id = d.group_id
+WHERE d.group_id IS NOT NULL
+GROUP BY d.group_id;
 
-FROM shop_stat_temp_keymbs k
--- LEFT JOIN shop_stat_temp_orders o ON (o.key_id = k.key_id
---	LEFT JOIN shop_stat_temp_keysources s ON (s.key_id = k.key_id)
- 	LEFT JOIN sources_sources cenaso ON (cenaso.source_id = k.cena_source_id)
-	INNER join shop_allitemgroups ig ON (ig.key_id = k.key_id)
-		left join shop_stat_temp_filters f ON (f.group_id = ig.group_id)
-	LEFT JOIN sources_wcells wce ON (wce.key_id = k.key_id and wce.prop_id = f.up_filter_prop_id AND wce.entity_id = k.entity_id)
-GROUP BY ig.group_id;
+-- Единый groupcount: непустые группы среза, включая саму группу.
+UPDATE shop_stat_groups t
+JOIN (
+	SELECT h.up_group_id AS group_id, COUNT(*) AS n
+	FROM shop_stat_groups r
+	JOIN shop_stat_temp_upgroups h ON h.group_id = r.group_id
+	WHERE r.year = nowYear AND r.month = nowMonth
+	GROUP BY h.up_group_id
+) x ON x.group_id = t.group_id
+SET t.groupcount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
-
-UPDATE shop_stat_brands 
-SET poscount = 0, modcount = 0, 
-	filtercount = 0, brandcount = 0, withfilters = 0, withcost = 0, withbrands = 0, withimg = 0, withdescr = 0,
-	withname = 0, withall = 0, sourcecount = 0, date_cost = 0, basketcount = 0, ordercount = 0
-WHERE year = nowYear AND month = nowMonth;
-REPLACE INTO shop_stat_brands (
-	year, month, brand_nick, groupcount, poscount, modcount, 
+DELETE FROM shop_stat_brands WHERE year = nowYear AND month = nowMonth;
+INSERT INTO shop_stat_brands (
+	year, month, brand_nick, groupcount, poscount, modcount,
 	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
 	withname, withall, sourcecount, date_cost, basketcount, ordercount
 )
-SELECT 
+SELECT
 	nowYear,
 	nowMonth,
-	va.value_nick as brand_nick, 
-	COUNT(DISTINCT ig.group_id) AS groupcount,
-	COUNT(DISTINCT k.key_id) AS poscount,
-	COUNT(DISTINCT k.model_id) AS modcount,
-	COUNT(DISTINCT f.up_filter_prop_id) AS filtercount,
-		
-	(
-		SELECT COUNT(DISTINCT kek2.brand_id)
-		FROM 
-			shop_stat_temp_keymbs kek, 
-			shop_stat_temp_keymbs kek2
-		WHERE 
-			kek.brand_id = k.brand_id 
-			AND kek2.key_id = kek.key_id -- позиций выбранного бренда
-	) AS brandcount,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-		THEN k.key_id END
-	) AS withfilters,
-	
-	COUNT(DISTINCT CASE WHEN k.cena_source_id THEN k.key_id END) as withcost,	
-	COUNT(DISTINCT CASE WHEN k.isbrand THEN k.key_id END) as withbrands,	
-	COUNT(DISTINCT CASE WHEN k.isimg THEN k.key_id END) as withimg,
-	COUNT(DISTINCT CASE WHEN k.isdescr THEN k.key_id END) as withdescr,
-	COUNT(DISTINCT CASE WHEN k.isname THEN k.key_id END) as withname,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-			OR NOT k.cena_source_id
-			OR NOT k.isbrand
-			OR NOT k.isimg
-         OR NOT k.isdescr 
-         OR NOT k.isname 
-		THEN k.key_id END
-	) AS withall,
-	(
-		SELECT COUNT(DISTINCT s.source_id)
-		FROM 
-			shop_stat_temp_keysources s,
-			shop_stat_temp_keymbs kk
-		WHERE kk.key_id = s.key_id AND kk.brand_id = k.brand_id
-	) AS sourcecount,
---	COUNT(DISTINCT s.source_id) AS sourcecount,
-	min(cenaso.date_content) as date_cost,
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keymbs kk
-		WHERE kk.key_id = o.key_id AND kk.brand_id = k.brand_id
-	) AS basketcount,
--- COUNT(DISTINCT o.order_id) AS basketcount
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keymbs kk
-		WHERE kk.key_id = o.key_id AND kk.brand_id = k.brand_id AND o.status != 'wait'
-	) AS ordercount
---	COUNT(DISTINCT CASE WHEN o.status != 'wait' THEN o.order_id END) as ordercount,
+	va.value_nick,
+	COUNT(DISTINCT d.group_id),
+	COUNT(DISTINCT d.key_id),
+	COUNT(DISTINCT d.model_id),
+	COALESCE(bf.n, 0),
+	1,
+	COUNT(DISTINCT CASE WHEN d.filters_ok_all THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.cena_source_id THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isbrand THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isimg THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isdescr THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isname THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_all AND d.cena_source_id
+		AND d.isbrand AND d.isimg AND d.isdescr AND d.isname THEN d.key_id END),
+	0,
+	MIN(d.date_content), 0, 0
+FROM shop_stat_temp_detail d
+JOIN sources_values va ON va.value_id = d.brand_id
+LEFT JOIN (
+	SELECT p.brand_id, COUNT(DISTINCT pf.up_filter_prop_id) AS n
+	FROM shop_stat_temp_pos p
+	JOIN shop_stat_temp_posfilter pf ON pf.key_id = p.key_id
+	WHERE p.brand_id IS NOT NULL
+	GROUP BY p.brand_id
+) bf ON bf.brand_id = d.brand_id
+GROUP BY d.brand_id;
 
-FROM shop_stat_temp_keymbs k
--- LEFT JOIN shop_stat_temp_orders o ON (o.key_id = k.key_id
---	LEFT JOIN shop_stat_temp_keysources s ON (s.key_id = k.key_id)
-	INNER JOIN sources_values va ON va.value_id = k.brand_id
- 	LEFT JOIN sources_sources cenaso ON (cenaso.source_id = k.cena_source_id)
-	LEFT join shop_allitemgroups ig ON (ig.key_id = k.key_id)
-		left join shop_stat_temp_filters f ON (f.group_id = ig.group_id)
-	LEFT JOIN sources_wcells wce ON (wce.key_id = k.key_id and wce.prop_id = f.up_filter_prop_id AND wce.entity_id = k.entity_id)
-GROUP BY k.brand_id;
+UPDATE (
+	SELECT va.value_nick AS brand_nick, COUNT(DISTINCT ps.source_id) AS n
+	FROM shop_stat_temp_pos p
+	JOIN sources_values va ON va.value_id = p.brand_id
+	JOIN shop_stat_temp_possource_all ps ON ps.key_id = p.key_id AND ps.entity_id = p.entity_id
+	GROUP BY va.value_nick
+) x STRAIGHT_JOIN shop_stat_brands t USING (brand_nick)
+SET t.sourcecount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
-UPDATE shop_stat_sources 
-SET poscount = 0, modcount = 0, 
-	filtercount = 0, brandcount = 0, withfilters = 0, withcost = 0, withbrands = 0, withimg = 0, withdescr = 0,
-	withname = 0, withall = 0, sourcecount = 0, date_cost = 0, basketcount = 0, ordercount = 0
-WHERE year = nowYear AND month = nowMonth;
-REPLACE INTO shop_stat_sources (
-	year, month, source_id, groupcount, poscount, modcount, 
+DELETE FROM shop_stat_sources WHERE year = nowYear AND month = nowMonth;
+INSERT INTO shop_stat_sources (
+	year, month, source_id, groupcount, poscount, modcount,
 	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
 	withname, withall, sourcecount, date_cost, basketcount, ordercount
 )
-SELECT 
+SELECT
 	nowYear,
 	nowMonth,
-	s.source_id, 
-	COUNT(DISTINCT ig.group_id) AS groupcount,
-	COUNT(DISTINCT k.key_id) AS poscount,
-	COUNT(DISTINCT k.model_id) AS modcount,
-	COUNT(DISTINCT f.up_filter_prop_id) AS filtercount,
-	COUNT(DISTINCT k.brand_id) AS brandcount,
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-		THEN k.key_id END
-	) AS withfilters,
-	
-	COUNT(DISTINCT CASE WHEN k.cena_source_id THEN k.key_id END) as withcost,	
-	COUNT(DISTINCT CASE WHEN k.isbrand THEN k.key_id END) as withbrands,	
-	COUNT(DISTINCT CASE WHEN k.isimg THEN k.key_id END) as withimg,
-	COUNT(DISTINCT CASE WHEN k.isdescr THEN k.key_id END) as withdescr,
-	COUNT(DISTINCT CASE WHEN k.isname THEN k.key_id END) as withname,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-			OR NOT k.cena_source_id
-			OR NOT k.isbrand
-			OR NOT k.isimg
-         OR NOT k.isdescr 
-         OR NOT k.isname 
-		THEN k.key_id END
-	) AS withall,
-	(
-		SELECT COUNT(DISTINCT s.source_id)
-		FROM 
-			shop_stat_temp_keysources s,
-			shop_stat_temp_keysources kk
-		WHERE kk.key_id = s.key_id AND kk.source_id = s.source_id
-	) AS sourcecount,
---	COUNT(DISTINCT s.source_id) AS sourcecount,
-	min(cenaso.date_content) as date_cost,
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keysources kk
-		WHERE kk.key_id = o.key_id AND kk.source_id = s.source_id
-	) AS basketcount,
--- COUNT(DISTINCT o.order_id) AS basketcount
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keysources kk
-		WHERE kk.key_id = o.key_id AND kk.source_id = s.source_id AND o.status != 'wait'
-	) AS ordercount
---	COUNT(DISTINCT CASE WHEN o.status != 'wait' THEN o.order_id END) as ordercount,
-
-FROM shop_stat_temp_keymbs k
--- LEFT JOIN shop_stat_temp_orders o ON (o.key_id = k.key_id
-	LEFT JOIN shop_stat_temp_keysources s ON (s.key_id = k.key_id)
-	LEFT JOIN sources_values va ON va.value_id = k.brand_id
- 	LEFT JOIN sources_sources cenaso ON (cenaso.source_id = k.cena_source_id)
-	LEFT join shop_allitemgroups ig ON (ig.key_id = k.key_id)
-		left join shop_stat_temp_filters f ON (f.group_id = ig.group_id)
-	LEFT JOIN sources_wcells wce ON (wce.key_id = k.key_id and wce.prop_id = f.up_filter_prop_id AND wce.entity_id = k.entity_id)
+	s.source_id,
+	COUNT(DISTINCT d.group_id),
+	COUNT(DISTINCT d.key_id),
+	COUNT(DISTINCT d.model_id),
+	COALESCE(sf.n, 0),
+	COUNT(DISTINCT d.brand_id),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_all THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.cena_source_id THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isbrand THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isimg THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isdescr THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isname THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_all AND d.cena_source_id
+		AND d.isbrand AND d.isimg AND d.isdescr AND d.isname THEN d.key_id END),
+	0,
+	MIN(d.date_content), 0, 0
+FROM shop_stat_temp_detail d
+JOIN shop_stat_temp_possource s ON s.key_id = d.key_id
+LEFT JOIN (
+	SELECT ps.source_id, COUNT(DISTINCT pf.up_filter_prop_id) AS n
+	FROM shop_stat_temp_possource_all ps
+	JOIN shop_stat_temp_posfilter pf ON pf.key_id = ps.key_id
+	GROUP BY ps.source_id
+) sf ON sf.source_id = s.source_id
 GROUP BY s.source_id;
 
+UPDATE (
+	SELECT s.source_id, COUNT(DISTINCT a.source_id) AS n
+	FROM shop_stat_temp_possource s
+	JOIN shop_stat_temp_possource_all a ON a.entity_id = s.entity_id AND a.key_id = s.key_id
+	GROUP BY s.source_id
+) x STRAIGHT_JOIN shop_stat_sources t USING (source_id)
+SET t.sourcecount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
-UPDATE shop_stat_groups_sources 
-SET poscount = 0, modcount = 0, 
-	filtercount = 0, brandcount = 0, withfilters = 0, withcost = 0, withbrands = 0, withimg = 0, withdescr = 0,
-	withname = 0, withall = 0, sourcecount = 0, date_cost = 0, basketcount = 0, ordercount = 0
-WHERE year = nowYear AND month = nowMonth;
-REPLACE INTO shop_stat_groups_sources (
- 	year, month, group_id, source_id, groupcount, poscount, modcount, 
- 	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
- 	withname, withall, sourcecount, date_cost, basketcount, ordercount
-)
-SELECT 
-	nowYear,
-	nowMonth,
-	ig.group_id,
-	s.source_id, 
-	(
-		SELECT COUNT(DISTINCT igr.group_id)
-		FROM 
-			shop_stat_temp_keysources sok,
-			shop_allitemgroups igr,
-			shop_stat_temp_upgroups upg
-		WHERE sok.source_id = s.source_id
-		AND sok.key_id = igr.key_id
-		AND igr.group_id = upg.group_id
-		AND upg.up_group_id = ig.group_id 
-
-	) AS groupcount,
-	COUNT(DISTINCT k.key_id) AS poscount,
-	COUNT(DISTINCT k.model_id) AS modcount,
-	COUNT(DISTINCT f.up_filter_prop_id) AS filtercount,
-	COUNT(DISTINCT k.brand_id) AS brandcount,
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-		THEN k.key_id END
-	) AS withfilters,
-	
-	COUNT(DISTINCT CASE WHEN k.cena_source_id THEN k.key_id END) as withcost,	
-	COUNT(DISTINCT CASE WHEN k.isbrand THEN k.key_id END) as withbrands,	
-	COUNT(DISTINCT CASE WHEN k.isimg THEN k.key_id END) as withimg,
-	COUNT(DISTINCT CASE WHEN k.isdescr THEN k.key_id END) as withdescr,
-	COUNT(DISTINCT CASE WHEN k.isname THEN k.key_id END) as withname,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-			OR NOT k.cena_source_id
-			OR NOT k.isbrand
-			OR NOT k.isimg
-         OR NOT k.isdescr 
-         OR NOT k.isname 
-		THEN k.key_id END
-	) AS withall,
-	(
-		SELECT COUNT(DISTINCT s.source_id)
-		FROM 
-			shop_stat_temp_keysources s,
-			shop_stat_temp_keysources kk
-		WHERE kk.key_id = s.key_id AND kk.source_id = s.source_id
-	) AS sourcecount,
---	COUNT(DISTINCT s.source_id) AS sourcecount,
-	min(cenaso.date_content) as date_cost,
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keysources kk
-		WHERE kk.key_id = o.key_id AND kk.source_id = s.source_id
-	) AS basketcount,
--- COUNT(DISTINCT o.order_id) AS basketcount
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keysources kk
-		WHERE kk.key_id = o.key_id AND kk.source_id = s.source_id AND o.status != 'wait'
-	) AS ordercount
---	COUNT(DISTINCT CASE WHEN o.status != 'wait' THEN o.order_id END) as ordercount,
-
-FROM shop_stat_temp_keymbs k
--- LEFT JOIN shop_stat_temp_orders o ON (o.key_id = k.key_id
-	LEFT JOIN shop_stat_temp_keysources s ON (s.key_id = k.key_id)
-	LEFT JOIN sources_values va ON va.value_id = k.brand_id
- 	LEFT JOIN sources_sources cenaso ON (cenaso.source_id = k.cena_source_id)
-	INNER join shop_allitemgroups ig ON (ig.key_id = k.key_id)
-		left join shop_stat_temp_filters f ON (f.group_id = ig.group_id)
-	LEFT JOIN sources_wcells wce ON (wce.key_id = k.key_id and wce.prop_id = f.up_filter_prop_id AND wce.entity_id = k.entity_id)
-GROUP BY ig.group_id, s.source_id;
-
-
-
-UPDATE shop_stat_groups_brands 
-SET poscount = 0, modcount = 0, 
-	filtercount = 0, brandcount = 0, withfilters = 0, withcost = 0, withbrands = 0, withimg = 0, withdescr = 0,
-	withname = 0, withall = 0, sourcecount = 0, date_cost = 0, basketcount = 0, ordercount = 0
-WHERE year = nowYear AND month = nowMonth;
-REPLACE INTO shop_stat_groups_brands (
-	year, month, group_id, brand_nick, groupcount, poscount, modcount, 
+DELETE FROM shop_stat_groups_sources WHERE year = nowYear AND month = nowMonth;
+INSERT INTO shop_stat_groups_sources (
+	year, month, group_id, source_id, groupcount, poscount, modcount,
 	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
 	withname, withall, sourcecount, date_cost, basketcount, ordercount
 )
-SELECT 
+SELECT
 	nowYear,
 	nowMonth,
-	ig.group_id,
-	va.value_nick as brand_nick, 
-	(
-		SELECT COUNT(DISTINCT igr.group_id)
-		FROM 
-			shop_stat_temp_keymbs bok,
-			shop_allitemgroups igr,
-			shop_stat_temp_upgroups upg
-		WHERE bok.brand_id = k.brand_id
-		AND bok.key_id = igr.key_id
-		AND igr.group_id = upg.group_id
-		AND upg.up_group_id = ig.group_id 
+	d.group_id,
+	s.source_id,
+	0,
+	COUNT(DISTINCT d.key_id),
+	COUNT(DISTINCT d.model_id),
+	COALESCE(gf.n, 0),
+	COUNT(DISTINCT d.brand_id),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_group THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.cena_source_id THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isbrand THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isimg THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isdescr THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isname THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_group AND d.cena_source_id
+		AND d.isbrand AND d.isimg AND d.isdescr AND d.isname THEN d.key_id END),
+	0,
+	MIN(d.date_content), 0, 0
+FROM shop_stat_temp_detail d
+JOIN shop_stat_temp_possource s ON s.key_id = d.key_id
+LEFT JOIN (
+	SELECT group_id, COUNT(*) AS n
+	FROM shop_stat_temp_filters
+	GROUP BY group_id
+) gf ON gf.group_id = d.group_id
+WHERE d.group_id IS NOT NULL
+GROUP BY d.group_id, s.source_id;
 
-	) AS groupcount,
-	COUNT(DISTINCT k.key_id) AS poscount,
-	COUNT(DISTINCT k.model_id) AS modcount,
-	COUNT(DISTINCT f.up_filter_prop_id) AS filtercount,
-	
-	(
-		SELECT COUNT(DISTINCT kek2.brand_id)
-		FROM 
-			shop_stat_temp_keymbs kek, 
-			shop_stat_temp_keymbs kek2,
-			shop_allitemgroups igr
-		WHERE 
-			igr.group_id = ig.group_id
-			AND kek.brand_id = k.brand_id 
-			
-			AND kek2.key_id = igr.key_id -- в выбранной группе
-			AND kek2.key_id = kek.key_id -- позиций выбранного бренда
-			
-	) AS brandcount,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-		THEN k.key_id END
-	) AS withfilters,
-	
-	COUNT(DISTINCT CASE WHEN k.cena_source_id THEN k.key_id END) as withcost,	
-	COUNT(DISTINCT CASE WHEN k.isbrand THEN k.key_id END) as withbrands,	
-	COUNT(DISTINCT CASE WHEN k.isimg THEN k.key_id END) as withimg,
-	COUNT(DISTINCT CASE WHEN k.isdescr THEN k.key_id END) as withdescr,
-	COUNT(DISTINCT CASE WHEN k.isname THEN k.key_id END) as withname,
-	
-	COUNT(DISTINCT k.key_id) - COUNT(
-		DISTINCT 
-		CASE WHEN 
-			wce.prop_id IS NULL
-			OR NOT k.cena_source_id
-			OR NOT k.isbrand
-			OR NOT k.isimg
-         OR NOT k.isdescr 
-         OR NOT k.isname 
-		THEN k.key_id END
-	) AS withall,
-	(
-		SELECT COUNT(DISTINCT s.source_id)
-		FROM 
-			shop_stat_temp_keysources s,
-			shop_stat_temp_keymbs kk
-		WHERE kk.key_id = s.key_id AND kk.brand_id = k.brand_id
-	) AS sourcecount,
---	COUNT(DISTINCT s.source_id) AS sourcecount,
-	min(cenaso.date_content) as date_cost,
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keymbs kk
-		WHERE kk.key_id = o.key_id AND kk.brand_id = k.brand_id
-	) AS basketcount,
--- COUNT(DISTINCT o.order_id) AS basketcount
-	(
-		SELECT COUNT(DISTINCT o.order_id)
-		FROM 
-			shop_stat_temp_orders o,
-			shop_stat_temp_keymbs kk
-		WHERE kk.key_id = o.key_id AND kk.brand_id = k.brand_id AND o.status != 'wait'
-	) AS ordercount
---	COUNT(DISTINCT CASE WHEN o.status != 'wait' THEN o.order_id END) as ordercount,
+UPDATE (
+	SELECT pg.group_id, s.source_id, COUNT(DISTINCT a.source_id) AS n
+	FROM shop_stat_temp_pg pg
+	JOIN shop_stat_temp_possource s ON s.key_id = pg.key_id
+	JOIN shop_stat_temp_possource_all a ON a.entity_id = pg.entity_id AND a.key_id = pg.key_id
+	GROUP BY pg.group_id, s.source_id
+) x STRAIGHT_JOIN shop_stat_groups_sources t USING (group_id, source_id)
+SET t.sourcecount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
-FROM shop_stat_temp_keymbs k
--- LEFT JOIN shop_stat_temp_orders o ON (o.key_id = k.key_id
---	LEFT JOIN shop_stat_temp_keysources s ON (s.key_id = k.key_id)
-	INNER JOIN sources_values va ON va.value_id = k.brand_id
- 	LEFT JOIN sources_sources cenaso ON (cenaso.source_id = k.cena_source_id)
-	INNER join shop_allitemgroups ig ON (ig.key_id = k.key_id)
-		left join shop_stat_temp_filters f ON (f.group_id = ig.group_id)
-			LEFT JOIN sources_wcells wce ON (wce.key_id = k.key_id and wce.prop_id = f.up_filter_prop_id AND wce.entity_id = k.entity_id)
-GROUP BY ig.group_id, k.brand_id;
+UPDATE shop_stat_groups_sources t
+JOIN (
+	SELECT h.up_group_id AS group_id, r.source_id, COUNT(*) AS n
+	FROM shop_stat_groups_sources r
+	JOIN shop_stat_temp_upgroups h ON h.group_id = r.group_id
+	WHERE r.year = nowYear AND r.month = nowMonth
+	GROUP BY h.up_group_id, r.source_id
+) x ON x.group_id = t.group_id AND x.source_id = t.source_id
+SET t.groupcount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
+DELETE FROM shop_stat_groups_brands WHERE year = nowYear AND month = nowMonth;
+INSERT INTO shop_stat_groups_brands (
+	year, month, group_id, brand_nick, groupcount, poscount, modcount,
+	filtercount, brandcount, withfilters, withcost, withbrands, withimg, withdescr,
+	withname, withall, sourcecount, date_cost, basketcount, ordercount
+)
+SELECT
+	nowYear,
+	nowMonth,
+	d.group_id,
+	va.value_nick,
+	0,
+	COUNT(DISTINCT d.key_id),
+	COUNT(DISTINCT d.model_id),
+	COALESCE(gf.n, 0),
+	1,
+	COUNT(DISTINCT CASE WHEN d.filters_ok_group THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.cena_source_id THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isbrand THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isimg THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isdescr THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.isname THEN d.key_id END),
+	COUNT(DISTINCT CASE WHEN d.filters_ok_group AND d.cena_source_id
+		AND d.isbrand AND d.isimg AND d.isdescr AND d.isname THEN d.key_id END),
+	0,
+	MIN(d.date_content), 0, 0
+FROM shop_stat_temp_detail d
+JOIN sources_values va ON va.value_id = d.brand_id
+LEFT JOIN (
+	SELECT group_id, COUNT(*) AS n
+	FROM shop_stat_temp_filters
+	GROUP BY group_id
+) gf ON gf.group_id = d.group_id
+WHERE d.group_id IS NOT NULL
+GROUP BY d.group_id, d.brand_id;
 
-CALL shop_recalcPrev();
+UPDATE (
+	SELECT pg.group_id, va.value_nick AS brand_nick, COUNT(DISTINCT ps.source_id) AS n
+	FROM shop_stat_temp_pg pg
+	JOIN shop_stat_temp_pos p ON p.key_id = pg.key_id
+	JOIN sources_values va ON va.value_id = p.brand_id
+	JOIN shop_stat_temp_possource_all ps ON ps.key_id = pg.key_id AND ps.entity_id = pg.entity_id
+	GROUP BY pg.group_id, va.value_nick
+) x STRAIGHT_JOIN shop_stat_groups_brands t USING (group_id, brand_nick)
+SET t.sourcecount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
+UPDATE shop_stat_groups_brands t
+JOIN (
+	SELECT h.up_group_id AS group_id, r.brand_nick, COUNT(*) AS n
+	FROM shop_stat_groups_brands r
+	JOIN shop_stat_temp_upgroups h ON h.group_id = r.group_id
+	WHERE r.year = nowYear AND r.month = nowMonth
+	GROUP BY h.up_group_id, r.brand_nick
+) x ON x.group_id = t.group_id AND x.brand_nick = t.brand_nick
+SET t.groupcount = x.n
+WHERE t.year = nowYear AND t.month = nowMonth;
 
-DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_keysources;
-DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_orders;
-DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_keymbs;
-DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_upgroups;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_detail;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_possource_all;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_possource;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_posfilter;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_pg;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_pos;
 DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_filters;
+DROP TEMPORARY TABLE IF EXISTS shop_stat_temp_upgroups;
 END//
 DELIMITER ;
 
@@ -1018,10 +686,10 @@ CREATE TABLE IF NOT EXISTS `shop_stat` (
   `month` enum('1','2','3','4','5','6','7','8','9','10','11','12') CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `poscount` mediumint(8) unsigned NOT NULL COMMENT 'Позиций всего',
   `modcount` mediumint(8) unsigned NOT NULL COMMENT 'Моделей всего',
-  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Групп на 1 уровне',
+  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Непустых групп среза',
   `brandcount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, брендов',
   `filtercount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, свойств в фильтрах',
-  `sourcecount` smallint(5) unsigned NOT NULL COMMENT 'Истончиков',
+  `sourcecount` smallint(5) unsigned NOT NULL COMMENT 'Источников позиций этого разреза',
   `basketcount` mediumint(8) unsigned NOT NULL COMMENT 'Всего заказов с товарами этого сегмента',
   `ordercount` mediumint(8) unsigned NOT NULL COMMENT 'Заказов отправленных на проверку с товарами этого сегмента',
   `date_cost` datetime DEFAULT NULL COMMENT 'Актуальность',
@@ -1071,7 +739,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_groups` (
   `group_id` smallint(5) unsigned NOT NULL,
   `poscount` mediumint(8) unsigned NOT NULL COMMENT 'Позиций всего',
   `modcount` mediumint(8) unsigned NOT NULL COMMENT 'Моделей всего',
-  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Групп на 1 уровне',
+  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Непустых групп среза',
   `brandcount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, брендов',
   `filtercount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, свойств в фильтрах',
   `sourcecount` smallint(5) unsigned NOT NULL,
@@ -1100,7 +768,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_groups_brands` (
   `brand_nick` varchar(127) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `poscount` mediumint(8) unsigned NOT NULL COMMENT 'Позиций всего',
   `modcount` mediumint(8) unsigned NOT NULL COMMENT 'Моделей всего',
-  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Групп на 1 уровне',
+  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Непустых групп среза',
   `brandcount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, брендов',
   `filtercount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, свойств в фильтрах',
   `sourcecount` smallint(5) unsigned NOT NULL,
@@ -1129,7 +797,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_groups_sources` (
   `source_id` smallint(5) unsigned NOT NULL,
   `poscount` mediumint(8) unsigned NOT NULL COMMENT 'Позиций всего',
   `modcount` mediumint(8) unsigned NOT NULL COMMENT 'Моделей всего',
-  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Групп на 1 уровне',
+  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Непустых групп среза',
   `brandcount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, брендов',
   `filtercount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, свойств в фильтрах',
   `sourcecount` smallint(5) unsigned NOT NULL,
@@ -1159,7 +827,7 @@ CREATE TABLE IF NOT EXISTS `shop_stat_sources` (
   `source_id` smallint(5) unsigned NOT NULL,
   `poscount` mediumint(8) unsigned NOT NULL COMMENT 'Позиций всего',
   `modcount` mediumint(8) unsigned NOT NULL COMMENT 'Моделей всего',
-  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Групп на 1 уровне',
+  `groupcount` smallint(5) unsigned NOT NULL COMMENT 'Непустых групп среза',
   `brandcount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, брендов',
   `filtercount` smallint(5) unsigned NOT NULL COMMENT 'В непустых группах, свойств в фильтрах',
   `sourcecount` smallint(5) unsigned NOT NULL,

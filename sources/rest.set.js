@@ -176,18 +176,19 @@ rest.addAction('set-sources-check', ['admin','checkrecalc'], async view => { //s
 	// }, true)
 	return view.ret()
 })
-const loadAll = force => async view => {
+const loadAll = (force, scheduled = false) => async view => {
 	const go = await view.get('go')
 	const promise = Recalc.recalc(db => Sources.loadAll(db, view.visitor, force), true)
-	if (!go) return view.ret()
+	if (!go && !scheduled) return view.ret()
 	if (await promise === false) return view.err('Обработка прервана')
 	await Recalc.publicate()
+	if (!go) return view.ret()
 	view.headers.Location = encodeURI(go)
 	return view.ret('', 301)
 }
 rest.addAction('set-sources-renovate', ['admin','checkrecalc'], loadAll(false))
 rest.addAction('set-sources-load', ['admin','checkrecalc'], loadAll(true))
-rest.addFunction('set-scheduled-renovate', ['checkrecalc'], loadAll(false))
+rest.addFunction('set-scheduled-renovate', ['checkrecalc'], loadAll(false, true))
 rest.addAction('set-source-ordain', ['admin','checkrecalc'], async view => {
 	const next_id = await view.get('next_id')
 	const id = await view.get('id')
