@@ -24,14 +24,6 @@ const rest = new Rest(rest_vars, rest_funcs, rest_catalog)
 // })
 
 
-const escapeHTML = str => typeof(str) != 'string' ? str : str.replace(/[&<>'"]/g, tag => ({
-	'&': '&amp;',
-	'<': '&lt;',
-	'>': '&gt;',
-	"'": '&#39;',
-	'"': '&quot;'
-}[tag]));
-
 rest.addResponse('get-feeds', async view => {
 	const conf = await config('shop')
 	view.ans.data = Object.keys(conf.pages)
@@ -145,16 +137,7 @@ rest.addResponse('get-yandex', async view => {
 	const prepareSrc = src => /^http/.test(src) ? encodeURI(src) : 'https://' + host + '/' + encodeURI(src)
 	for (const item of data.list) {
 		if (item.images_title) item.images_title = prepareSrc(item.images_title)
-		for (const name in item) { //['opisanie', 'naimenovanie', 'model']
-		 	item[name] = escapeHTML(item[name])
-		}
-	}	
-	
-	
-	// groups.forEach(group => {
-	// 	if (group.icon) group.icon = /^http/.test(group.icon) ? encodeURI(group.icon) : 'https://' + host + '/' + encodeURI(group.icon);
-	// 	['description', 'group_title'].forEach(name => group[name] = escapeHTML(group[name]))
-	// })
+	}
 
 	const mail = await config('mail')
 	const shop = await config('shop', true)
