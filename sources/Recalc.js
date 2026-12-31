@@ -82,12 +82,27 @@ Publication.publicate = () => publicate(async db => {
 	}
 })
 
+const describeError = error => {
+	const message = String(error?.message || error || '')
+	const code = error?.code && !message.includes(error.code) ? error.code + ': ' : ''
+	return (code + message).slice(0, 2000)
+}
+
+const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+	'&': '&amp;',
+	'<': '&lt;',
+	'>': '&gt;',
+	'"': '&quot;',
+	"'": '&#39;'
+})[char])
+
 Publication.checkShutdown = async (reload, notify) => {
 	let recovering = false
-	const report = async title => {
+	const report = async (title, error) => {
 		console.log('Sources', title)
+		const detail = error ? describeError(error) : ''
 		try {
-			await notify?.(title, title + '<br>' + new Date().toISOString())
+			await notify?.(title, title + '<br>' + new Date().toISOString() + (detail ? '<br>' + escapeHtml(detail) : ''))
 		} catch {
 			console.error('Sources: ошибка уведомления')
 		}
@@ -112,7 +127,7 @@ Publication.checkShutdown = async (reload, notify) => {
 		return true
 	} catch (error) {
 		console.error('Sources.checkShutdown', error)
-		await report('Ошибка восстановления публикации')
+		if (reload) await report('Ошибка восстановления публикации', error)
 		return false
 	}
 }
