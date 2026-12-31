@@ -19,7 +19,7 @@ const getExt = (str) => {
 
 
 export const getPost = (request) => {
-	if (request.method != 'POST') return {}
+	if (request.method != 'POST' || !request.headers['content-type']) return {}
 	return new Promise(async (resolve, reject) => {
 		const r = request.headers['content-type'].split(';')
 		if (r[0] === 'multipart/form-data') {
