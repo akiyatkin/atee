@@ -54,20 +54,19 @@ this.addEventListener('fetch', event => {
 
 	let cache = 'default'
 
-	url = event.request.url
-	url = url + (~url.indexOf('?') ? '&' : '?') + 't='
-	if (dyn || event.request.mode == 'navigate') {
-		url += ACCESS_TIME || initialVersion
-	} else {
-		url += UPDATE_TIME || initialVersion
-	}
+	let target = new URL(event.request.url)
+	const version = dyn || event.request.mode == 'navigate'
+		? ACCESS_TIME || initialVersion
+		: UPDATE_TIME || initialVersion
+	// Параметр должен попасть в поиск, а не после якоря.
+	target.search += (target.search ? '&' : '?') + 't=' + version
 
 	let options = {
 		mode: mode === 'navigate' ? 'no-cors' : mode,
 		cache, credentials, headers, integrity,
 		method, redirect, referrer, referrerPolicy
 	}
-	let request = new Request(url, options)
+	let request = new Request(target, options)
 
 
 	let response = fetch(request).catch(e => null)

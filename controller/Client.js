@@ -4,6 +4,18 @@ import createPromise from '/-controller/createPromise.js'
 import Bread from '/-controller/Bread.js'
 import Theme from '/-controller/Theme.js'
 
+const retry = timings => {
+	const key = 'atee-access-reload'
+	const target = timings.access_time + ':' + timings.update_time
+	try {
+		if (sessionStorage.getItem(key) === target) return false
+		sessionStorage.setItem(key, target)
+	} catch (e) {
+		return false
+	}
+	return true
+}
+
 export const Client = {
 	search:'',
 	access_promise: null,
@@ -450,7 +462,7 @@ const applyCrossing = async () => {
 
 		if (updated) await updated
 		if (updated || (req.ut && req.ut < json.ut)) {
-			location.reload()
+			if (retry(timings)) location.reload()
 		}
 		
 	} catch (e) {

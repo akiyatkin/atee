@@ -77,10 +77,22 @@ controller.HEAD = (data, env) =>
 		<script type="module">// Проверка что кэш не устарел с последнего входа админа
 			let crossed = false
 			window.addEventListener('crossing', () => crossed = true, {once:true})
+			const retry = timings => {
+				const key = 'atee-access-reload'
+				const target = timings.access_time + ':' + timings.update_time
+				try {
+					if (sessionStorage.getItem(key) === target) return false
+					sessionStorage.setItem(key, target)
+				} catch (e) {
+					return false
+				}
+				return true
+			}
 			const check = async () => {
 				if (crossed || new URLSearchParams(location.search).has('t')) return
 				const timings = await fetch('/-controller/get-access').then(data => data.json()).catch(() => false)
-				if (crossed || !timings || timings.access_time <= ${env.timings.access_time}) return
+				if (crossed || !timings || !timings.access_time || timings.access_time <= ${env.timings.access_time}) return
+				if (!retry(timings)) return
 				const sw = navigator.serviceWorker?.controller
 				if (!sw) return location.reload()
 				const {port1, port2} = new MessageChannel()
