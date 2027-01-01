@@ -57,13 +57,6 @@ const Ses = {
 			request.onerror = reject
 		})	
 	}).catch(() => null),
-	clear: space => Ses.edit().then(store => {
-		const request = store.delete([space])
-		return new Promise((resolve, reject) => {
-			request.onsuccess = event => resolve(true)
-			request.onerror = reject
-		})
-	}).catch(() => null),
 	logout: () => Ses.edit().then(store => {
 		const request = store.clear()
 		return new Promise((resolve, reject) => {

@@ -1,13 +1,5 @@
 import Ses from './Ses.js'
 
-
-//Скрипт. Точка это разделитель. Могут проблемы когда имя свойства файл расширением,
-//autosavename - путь где сохраняются данные,
-//
-//Атрибуты 
-//autosave="0" не использовать автосохранение для данного слоя
-//autosavebreak="1" позволять у поля сбрасывать автососхранение
-
 const pips = new WeakMap()
 const inpsready = new WeakSet()
 window.addEventListener('beforeunload', () => {
@@ -29,29 +21,6 @@ const Autosave = {
 		})
 		return inps
 	},
-	/**
-	* слой у которого нужно очистить весь autosave, например после отправки формы на сервер, нужно сбросить сохранённые в инпутах данные
-	* exc массив свойств которые очищать не нужно и нужно сохранить.. 
-	*/
-	clear: function (layer) {//Если autosave у двух слоёв одинаковый нельзя нарушать связь
-		if (!layer.autosavename) return;
-		//layer.autosave={};
-		return Ses.clear(layer.autosavename);
-	},
-	// get: async (autosavename, name, def) => { //blinds
-	// 	if (!autosavename) return def;
-	// 	if (!name) name = '';
-	// 	const val = await Ses.get(autosavename, name, def);
-	// 	return val;
-	// },
-	// logout: () => {//нет возможности востановить значения по умолчанию указанные в слоях.
-	// 	Ses.logout();
-	// 	location.href = location.href;//Чтобы сбросить autosave в слоях
-	// },
-	// set: (autosavename, name, val) => {//skoroskidka, rte.layer.js
-	// 	return Ses.set(autosavename, name, val);
-	// },
-	//-----------
 	getVal: function (inp) {
 		if (inp.type == 'checkbox') return inp.checked
 		if (inp.type == 'radio') return inp.form.elements[inp.name].value
@@ -104,8 +73,8 @@ const Autosave = {
 		const def = Autosave.getVal(inp);
 		pip.addEventListener('click', () => {
 			Autosave.setValChange(inp, def);
-			Autosave.statusPip(inp, false) //Скрываем пипку сбороса сохранённого
-			Ses.del(autosavename, inp.name) //В сессии установится null 	
+			Autosave.statusPip(inp, false)
+			Ses.del(autosavename, inp.name)
 		})
 		return pip
 	},

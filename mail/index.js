@@ -15,7 +15,7 @@ const Mail = {
 	},
 	saveSend: message => {
 		if (!transport) return false
-		const info = transport.sendMail(message).catch(err => console.log('Mail.saveSend', err))
+		const info = transport.sendMail(message).catch(() => console.error('Mail.saveSend: ошибка отправки SMTP'))
 		return info
 	},
 	toSupport: createToSupport(conf, transport && (message => transport.sendMail(message))),
@@ -62,14 +62,23 @@ const Mail = {
 		const info = Mail.saveSend(opt)
 		return info
 	},
-	toAdminSplit: (subject, html, email) => {
-		const tos = conf.to.split(',').map(email => email.trim()).filter(email => email)
-		if (!tos.length) return false
-		let r = true
-		for (const to of tos) {
-			r = r && Mail.toUser(subject, html, to, email)
+	toAdminSplit: async (subject, html, email) => {
+		const tos = (conf.to || '').split(',').map(to => to.trim()).filter(Boolean)
+		const results = await Promise.allSettled(tos.map(async to => Mail.toUser(subject, html, to, email)))
+		const accepted = results.filter(r => r.status === 'fulfilled' && r.value?.accepted?.length)
+		if (accepted.length) {
+			if (accepted.length < tos.length) {
+				console.warn('Mail.toAdminSplit: SMTP принял письма для части получателей', accepted.length, 'из', tos.length)
+			}
+			return accepted[0].value
 		}
-		return r
+
+		const reason = tos.length
+			? 'Нет подтверждения SMTP ни для одного администратора. Число адресатов: ' + tos.length + '.'
+			: 'Не указаны адреса администраторов.'
+		console.error('Mail.toAdminSplit:', reason)
+		await Mail.toSupport('Не удалось отправить письма администраторам', '<p>' + reason + '</p><p>Проверьте настройки почты и журнал отправки.</p>')
+		return false
 	},
 	toAdminFrom: (subject, html, email) => {
 		const opt = {

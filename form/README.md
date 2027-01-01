@@ -35,6 +35,5 @@ await Autosave.init(document.querySelector('form'), 'order')
 Для пароля и других полей, которые нельзя записывать в IndexedDB, укажите
 data-autosave="none".
 
-Для удаления одной записи используйте await Ses.del('order', 'email').
-В версии 1.1.5 Autosave.clear и Ses.clear возвращают true, хотя записи
-пространства остаются. Ses.logout очищает все пространства Ses этого сайта.
+Для удаления одного поля используйте `await Ses.del('order', 'email')`.
+Вызов `await Ses.logout()` очищает все пространства Ses этого сайта.

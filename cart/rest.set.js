@@ -188,7 +188,7 @@ rest.addResponse('set-submit', async view => {
 	//if (!order.count) return view.err('В заказе нет товаров', 422) интерфейс не позволит это отправить, но если такое произойдёт проблема не сервера, пофиг
 	// 'address' - защита только на клиенте
 	for (const check of ['email','name','phone']) if (!order[check]) return view.err('Заполнены не все поля', 422)
-	if (order.status != 'wait') return view.err('Заказ уже отправлен менеджеру')
+	if (order.status != 'wait') return view.err('Заказ уже оформлен. Повторно оформлять заказ не нужно.')
 	const ready = async () => {
 		//await Cart.setPartner(db, order_id, partner)
 		await Cart.recalcOrder(db, base, order_id, order.partner)
@@ -223,7 +223,7 @@ rest.addResponse('set-submit', async view => {
 		
 
 		const r1 = await Cart.sendToAdmin(view, 'tocheck', order_id)
-		if (!r1) return view.err('Не удалось отправить письмо менеджеру, позвоните, пожалуйста, по нашим <a href="/contacts">контактам</a>.')
+		if (!r1) return view.ret('Заказ принят. Возникла ошибка при отправке уведомления менеджеру. Повторно оформлять заказ не нужно.')
 
 
 		const r2 = await Cart.sendToUser(view, 'tocheck', order_id)

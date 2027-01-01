@@ -27,7 +27,7 @@ rest.addAction('set-submit', ['terms#required'], async view => {
 	const db = await view.get('db')	
 	const order = await Cart.getOrder(db, order_id)
 	const utms = await view.get('getutms')
-	if (order.status != 'wait') return view.err('Заказ уже отправлен менеджеру')
+	if (order.status != 'wait') return view.err('Заказ уже оформлен. Повторно оформлять заказ не нужно.')
 	for (const check of ['email','name','phone']) if (!order[check]) return view.err('Заполнены не все поля', 422)
 	
 	const ready = async () => {
@@ -72,7 +72,7 @@ rest.addAction('set-submit', ['terms#required'], async view => {
 		await Cart.setDate(db, order_id, 'check')
 
 		const r1 = await Cart.sendToAdmin(db, 'tocheck', order_id, view.visitor, partner)
-		if (!r1) return view.err('Не удалось отправить письмо менеджеру, позвоните, пожалуйста, по нашим <a href="/contacts">контактам</a>.')
+		if (!r1) return view.ret('Заказ принят. Возникла ошибка при отправке уведомления менеджеру. Повторно оформлять заказ не нужно.')
 
 		const r2 = await Cart.sendToUser(db, 'tocheck', order_id, view.visitor, partner)
 		if (!r2) return view.err('Не удалось отправить письмо клиенту, позвоните, пожалуйста, по нашим <a href="/contacts">контактам</a>.')
