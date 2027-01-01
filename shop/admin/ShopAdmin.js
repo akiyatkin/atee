@@ -698,14 +698,14 @@ ShopAdmin.calcAllWithoutFilters = async (db, prop_nicks = []) => {
 // 	// return count
 // }
 
-ShopAdmin.runGroupDown = async (db, group_id, func) => {
+ShopAdmin.runGroupDown = async (db, group_id, func, parent_id) => {
 	const child_ids = await db.colAll(`select group_id from shop_groups where parent_id <=> :group_id`, {group_id})
 	if (group_id) {
-		const r = await func(group_id)
+		const r = await func(group_id, parent_id)
 		if (r != null) return r
 	}
 	for (const child_id of child_ids) {
-		const r = await ShopAdmin.runGroupDown(db, child_id, func)
+		const r = await ShopAdmin.runGroupDown(db, child_id, func, group_id)
 		if (r != null) return r
 	}
 }
@@ -752,15 +752,15 @@ ShopAdmin.recalcIndexGroups = async (db, group_id = null, publish = false) => {
 }
 const rebuildGroupLinks = async (db, group_id) => {
 	group_id = group_id ? await db.col(`select parent_id from shop_groups where group_id = :group_id`, {group_id}) || null : null
-	//const shop_allitemgroups = new BulkInserter(db.pool, 'shop_allitemgroups', ['group_id', 'key_id'], 1000, true);
-	await ShopAdmin.runGroupDown(db, group_id, async (group_id) => {
-		//await db.exec(`DELETE FROM shop_itemgroups WHERE group_id = :group_id`, {group_id})
+	const group_ids = []
+	await ShopAdmin.runGroupDown(db, group_id, async (group_id, parent_id) => {
+		group_ids.push(group_id)
 		await db.exec(`DELETE FROM shop_allitemgroups WHERE group_id = :group_id`, {group_id})
-		const parent_id = await db.col(`select parent_id from shop_groups where group_id = :group_id`, {group_id})
+		// Только у начальной группы частичного обхода родитель ещё неизвестен.
+		if (parent_id === undefined) parent_id = await db.col(`select parent_id from shop_groups where group_id = :group_id`, {group_id})
 		const samples = await ShopAdmin.getSamplesByGroupId(db, group_id)
 		const gw = await ShopAdmin.getWhereBySamples(db, samples) //win prop_id, key_id; hashs=[], partner = false и fulldef = false - без выборки ничего не показываем. У корня нет выборки и показываем true. Но для корня мы сюда не попадаем.
-		const bind = await Shop.getBind(db)
-		const key_ids = parent_id ? await db.exec(`
+		parent_id ? await db.exec(`
 			INSERT INTO shop_allitemgroups (key_id, group_id)
 			select key_id, ${group_id}
 			from (
@@ -785,10 +785,10 @@ const rebuildGroupLinks = async (db, group_id) => {
 			) t
 		`)
 	})
-	await ShopAdmin.runGroupDown(db, group_id, async (group_id) => {
-		//Чтобы рассчитать нераспределённые позиции надо знать что вложенно в дочерние группы по этому следующая интерация
+	// Когда известны все дочерние связи, повторяем тот же порядок без чтения дерева.
+	for (const group_id of group_ids) {
 		await db.exec(`DELETE FROM shop_itemgroups WHERE group_id = :group_id`, {group_id})
-		const key_ids = await db.exec(`
+		await db.exec(`
 			insert into shop_itemgroups (key_id, group_id)
 			SELECT igt.key_id, :group_id
 			FROM shop_allitemgroups igt
@@ -800,7 +800,7 @@ const rebuildGroupLinks = async (db, group_id) => {
 				) c ON c.key_id = igt.key_id
 			WHERE igt.group_id = :group_id AND c.key_id IS null -- нераспределённые позиции
 		`, {group_id})
-	})
+	}
 }
 // ShopAdmin.recalcIndexGroups = async (db, group_id = null) => {
 	

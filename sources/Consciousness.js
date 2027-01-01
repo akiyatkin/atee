@@ -2685,47 +2685,37 @@ Consciousness.recalcWinner = async (db) => {
 				source_id, sheet_index, 
 				row_index, col_index
 			)
-			SELECT 
-			 	sh.entity_id, ro.key_id, 
-			 	co.prop_id, 
-			 	ce.source_id, ce.sheet_index, 
-			 	ce.row_index, ce.col_index
-		 	FROM sources_cells ce, sources_cols co, sources_sources so, 
-		 		sources_sheets sh, sources_rows ro, 
-		 		sources_props pr_col, 
-		 		sources_items it,
-		 		sources_props pr_key
-
-		 	WHERE 
-		 		-- ce.represent = 1  
-		 		-- ce.represent_cell_summary = 1 
-		 		-- and ce.represent_item_summary = 1
-
-				so.represent_source = 1 and so.load_valid = 1
-		 		and sh.represent_sheet = 1
-		 		and co.represent_col = 1
-		 		and pr_col.represent_prop = 1 
-		 		and pr_key.represent_prop = 1
-		 		-- and (sh.entity_id != co.prop_id or so.master = 1) -- свойство БрендАрт надо брать у мастера
-
-		 		and pr_key.prop_id = sh.entity_id
-		 		and ce.sheet_index = co.sheet_index and ce.col_index = co.col_index and ce.multi_index = 0
-		 		and pr_col.prop_id = co.prop_id
-		 		and it.entity_id = sh.entity_id and it.key_id = ro.key_id and it.master = 1
-		 		and ce.source_id = co.source_id
-		 		and sh.source_id = ce.source_id and sh.sheet_index = ce.sheet_index
-		 		and so.source_id = ce.source_id
-		 		and ro.source_id = ce.source_id and ro.sheet_index = ce.sheet_index and ro.row_index = ce.row_index
-
-
-		 		and (ce.text is not null)
-
-			ORDER BY so.ordain, so.source_id, ce.sheet_index, ce.row_index, ce.col_index
-		 	ON DUPLICATE KEY UPDATE
-	  			source_id = VALUES(source_id),
-	  			sheet_index = VALUES(sheet_index),
-	  			row_index = VALUES(row_index),
-	  			col_index = VALUES(col_index)
+			SELECT entity_id, key_id, prop_id, source_id, sheet_index, row_index, col_index
+			FROM (
+				SELECT sh.entity_id, ro.key_id, co.prop_id,
+					ce.source_id, ce.sheet_index, ce.row_index, ce.col_index,
+					ROW_NUMBER() OVER (
+						PARTITION BY ro.key_id, sh.entity_id, co.prop_id
+						ORDER BY so.ordain DESC, so.source_id DESC, ce.sheet_index DESC,
+							ce.row_index DESC, ce.col_index DESC
+					) AS priority
+				FROM sources_cells ce, sources_cols co, sources_sources so,
+					sources_sheets sh, sources_rows ro,
+					sources_props pr_col,
+					sources_items it,
+					sources_props pr_key
+				WHERE
+					so.represent_source = 1 and so.load_valid = 1
+					and sh.represent_sheet = 1
+					and co.represent_col = 1
+					and pr_col.represent_prop = 1
+					and pr_key.represent_prop = 1
+					and pr_key.prop_id = sh.entity_id
+					and ce.sheet_index = co.sheet_index and ce.col_index = co.col_index and ce.multi_index = 0
+					and pr_col.prop_id = co.prop_id
+					and it.entity_id = sh.entity_id and it.key_id = ro.key_id and it.master = 1
+					and ce.source_id = co.source_id
+					and sh.source_id = ce.source_id and sh.sheet_index = ce.sheet_index
+					and so.source_id = ce.source_id
+					and ro.source_id = ce.source_id and ro.sheet_index = ce.sheet_index and ro.row_index = ce.row_index
+					and (ce.text is not null)
+			) ranked
+			WHERE priority = 1
 		`)
 		
 
