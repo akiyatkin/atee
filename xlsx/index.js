@@ -99,10 +99,7 @@ export const xlsx = {
 			const category_index = head.length
 			head[category_index] = col_category
 
-			let {rows_items} = Dabudi.splitGroups(rows_body, head, root_title, group_index, category_index, groups)			
-
-			const rows = rows_items.filter(row => row.filter(cel => cel).length > 1)
-			//const indexes = Object.fromEntries(head.map((name, i) => [nicked(name), i]))
+			const {rows_items: rows} = Dabudi.splitGroups(rows_body, head, root_title, group_index, category_index, groups)
 			sheets.push({ title: sheet.name, descr, head, rows})
 		}
 		return sheets

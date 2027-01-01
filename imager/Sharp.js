@@ -20,6 +20,7 @@ Sharp.resizeFolder = async (dirfrom, dirto, opt) => {
 		const dir_to = root_to.dir
 		if (root_from.empty) {
 			await fs.rm(dir_to, {recursive: true})
+			root_to.dirs = [] // Подкаталоги уже удалены вместе с родителем
 			dirchanged = true
 		}
 		if (root_to.empty) {

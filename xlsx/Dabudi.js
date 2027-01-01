@@ -103,8 +103,9 @@ export const Dabudi = {
 			}
 		}
 		let wasitems = false
-		const rows_items = rows_body.filter((row, i) => {
-			const group_title = String(Dabudi.getOne(rows_body[i]) || '')
+		const rows_items = rows_body.filter(row => {
+			if (!row.some(Boolean)) return false
+			const group_title = String(Dabudi.getOne(row) || '')
 			const group_orig = group_title
 			if (!group_title) {
 				wasitems = true

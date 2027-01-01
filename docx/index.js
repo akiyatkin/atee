@@ -30,23 +30,10 @@ export const docx = {
 		})
 		const text = res.value
 		if (res.messages.length) console.log('parse', src, res.messages)
+		const srcimg = dir + cachename + '.img'
+		if (firstimage) await fs.writeFile(srcimg, await firstimage.read())
+		else await fs.rm(srcimg, {force: true})
 		await fs.writeFile(cachesrc, text)
-
-		if (firstimage) {
-			const srcimg = dir + cachename + '.img'
-			await fs.writeFile(srcimg, await firstimage.read())	
-		}
-		// const im = text.match(/<img[^>]*src="([^"]*)"[^>]*>/iu)
-		// if (!im) return cachesrc
-		// const img = im[1]
-		// const base = img.match(/data:([^;].*);base64,(.*)$/iu)
-		// if (!base) return cachesrc
-		// const type = base[1]
-		// const content = base[2]
-		// //const srcimg = dir + cachename + '-' + nicked(finfo.file) + '.' + type.split('/')[1]
-		// const srcimg = dir + cachename + '.img'
-		// await fs.writeFile(srcimg, Buffer.alloc(content.length, content, "base64"))
-		
 		return cachesrc
 	})),
 	read: async (cache, src) => {
