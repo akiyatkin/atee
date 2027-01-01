@@ -131,7 +131,7 @@ function webresolve(path) {
 	}
 }
 
-export const router = async (search) => {
+export const router = async (search, pathCache) => {
 
 	//У search всегда есть ведущий /слэш
 	//if (search.indexOf('/-') === 0) search = search.slice(1)
@@ -142,7 +142,13 @@ export const router = async (search) => {
 	let rest = false
 	let cont = false
 	
-	const src = webresolve(path)
+	let src
+	if (pathCache?.has(path)) {
+		src = pathCache.get(path)
+	} else {
+		src = webresolve(path)
+		pathCache?.set(path, src)
+	}
 	const name = src ? getSrcName(src) : ''
 
 	if (src && name) { //найден файл

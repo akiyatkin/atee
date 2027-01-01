@@ -180,9 +180,9 @@ const Server = {
 						if (status != 404) console.log(e)
 						try {
 							info = await controller(json, visitor, bread)
-
+							if (info.status >= 500) return error_before(500, 'Error rendering error page')
 						} catch(e) {
-							return error_before(500, 'erorr in error controller')
+							return error_before(500, 'Error rendering error page')
 						}
 					}
 					

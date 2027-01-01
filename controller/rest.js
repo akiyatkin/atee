@@ -108,7 +108,8 @@ rest.addResponse('get-layers', async view => {
 	
 
 	//if (!next) return view.err()
-	const nroute = await router(next || '/')
+	const pathCache = prev ? new Map() : undefined
+	const nroute = await router(next || '/', pathCache)
 
 	view.data.root = nroute.root
 	
@@ -175,7 +176,7 @@ rest.addResponse('get-layers', async view => {
 		return view.ret()
 	}
 
-	const proute = await router(prev)
+	const proute = await router(prev, pathCache)
 	if (proute.rest || proute.secure) return view.err()
 	if (proute.root != nroute.root) {
 		return view.err()
