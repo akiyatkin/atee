@@ -7,7 +7,10 @@ import config from '@atee/config';
 const { FILE_MOD_ROOT, IMPORT_APP_ROOT } = whereisit(import.meta.url)
 
 const Notion = {
-	getConfig: async () => config('notion'),
+	getConfig: async () => {
+		const conf = await config('notion')
+		return Object.keys(conf).length ? conf : false
+	},
 	getConnect: async () => {
 		const CONFIG = await Notion.getConfig()
 		if (!CONFIG) return false
@@ -17,7 +20,7 @@ const Notion = {
 		Notion.getConnect = () => connect
 		return connect
 	},
-	pages: {},
+	pages: Object.create(null),
 	init: async () => {
 		const promise = Notion.prepare()
 		Notion.init = () => promise
@@ -43,7 +46,7 @@ const Notion = {
 			if (a.Edited > b.Edited) return -1
 			return 0
 		})
-		Notion.pages = {}
+		Notion.pages = Object.create(null)
 		for (let i = 0, l = files.length; i < l; i++) {
 			Notion.pages[files[i].Nick] = files[i]
 		}
@@ -128,7 +131,7 @@ const Notion = {
 			return fs.mkdir('./' + CONFIG.dir)
 		})
 		const r = await fs.writeFile('./' + CONFIG.dir + '/' + Nick + '.json', JSON.stringify(data)).then(() => true).catch(() => false)
-		Notion.prepare()
+		await Notion.prepare()
 		return r
 	},
 	del: async (id) => {
@@ -143,7 +146,7 @@ const Notion = {
 			const r = await fs.unlink('./' + CONFIG.dir + '/' + Nick + '.json').then(() => true).catch(() => false)
 			if (!r) return false
 		}
-		Notion.prepare()
+		await Notion.prepare()
 		return true
 	},
 	getData: async (id) => {

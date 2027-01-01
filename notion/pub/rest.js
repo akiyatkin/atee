@@ -1,6 +1,5 @@
 import Rest from "@atee/rest"
 import Notion from "/-notion/Notion.js"
-import fs from 'node:fs/promises'
 const rest = new Rest()
 
 rest.addArgument('nick')
@@ -27,12 +26,12 @@ rest.addResponse('get-page-sitemap', async (view) => {
 rest.addResponse('get-page-head', async (view) => {
 	const { nick } = await view.gets(['nick'])
 	const page = Notion.pages[nick]
+	if (!page) return view.err('', 404)
 	return {title: page.Name }
 })
 
 rest.addResponse('get-page', async (view) => {
 	const { nick } = await view.gets(['nick'])
-	const CONFIG = await Notion.getConfig()
 	if (!Notion.pages[nick]) return view.err('', 404)
 	view.ans.page = Notion.pages[nick]
 	return view.ret()
