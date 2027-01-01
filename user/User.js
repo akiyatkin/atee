@@ -58,8 +58,7 @@ const User = {
 		const subject = tpl[sub + '_subject'](data)
 		const html = tpl[sub](data)
 		const r = await Mail.toUser(subject, html, email)
-		if (!r) return false
-		return true
+		return !!r?.accepted?.length
 	},
 	
 	setCookie: (view, user) => {
@@ -124,7 +123,7 @@ const User = {
 	
 	sendin: async (db, user_id, host) => {
 		const emails = await db.colAll('select email from user_uemails where user_id = :user_id', {user_id})
-		if (!emails.length) return view.err('Не найден адрес для отправки письма', 500)
+		if (!emails.length) return false
 		const email = emails.join(',')
 		const user = await User.getUserById(db, user_id)
 		return User.sendSub('sendin', email, { user, host })
@@ -148,7 +147,12 @@ const User = {
 	},
 	sendVerify: async (db, user_id, email, host, go) => {
 		const code_verify = crypto.randomBytes(4).toString('hex').toUpperCase()
-		await db.affectedRows(`
+		const user = await User.getUserById(db, user_id)
+		const sent = await User.sendSub('sendup', email, { email, code_verify, user, host, go })
+		if (!sent) return false
+
+		// До подтверждения SMTP сохраняем прежний код и срок его действия.
+		const updated = await db.affectedRows(`
 			UPDATE
 				user_uemails
 			SET
@@ -158,8 +162,7 @@ const User = {
 				user_id = :user_id 
 				and email = :email
 		`, { email, user_id, code_verify })
-		const user = await User.getUserById(db, user_id)
-		return await User.sendSub('sendup', email, { email, code_verify, user, host, go })
+		return updated > 0
 	},
 	signup: async (view, user_id, email) => { //depricated
 		const host = view.visitor.client.host

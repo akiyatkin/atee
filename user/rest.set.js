@@ -1,5 +1,6 @@
 //set для интерфейса
 import Rest from "@atee/rest"
+import config from '@atee/config'
 import User from '/-user/User.js'
 import crypto from 'crypto'
 
@@ -68,7 +69,8 @@ rest.addAction('set-email-verify', async (view) => {
 	//const date_verify = await db.col(`SELECT UNIX_TIMESTAMP(date_verify) as date_verify FROM user_users WHERE user_id = :user_id`, {user_id})
 	//Место для ограничения
 
-	await User.sendVerify(db, user_id, email, view.visitor.client.host, go)
+	const sent = await User.sendVerify(db, user_id, email, view.visitor.client.host, go)
+	if (!sent) return view.err('Не удалось отправить письмо для подтверждения адреса. Проверьте адрес и попробуйте позже.')
 
 	return view.ret('Письмо отправлено!')
 })
@@ -139,7 +141,8 @@ rest.addAction('set-signin-email', async (view) => {
 	const userbyemail = await User.getUserByEmail(db, email)
 	if (!userbyemail) return view.err('Аккаунт не найден')
 	if (user_id == userbyemail.user_id) return view.err('Вы уже авторизованы')
-	await User.sendin(db, userbyemail.user_id, view.visitor.client.host)
+	const sent = await User.sendin(db, userbyemail.user_id, view.visitor.client.host)
+	if (!sent) return view.err('Не удалось отправить письмо со ссылкой для входа. Проверьте адрес и попробуйте позже.')
 	return view.ret('Вам отправлено письмо со ссылкой для входа.')
 })
 
@@ -174,7 +177,10 @@ rest.addAction('set-signup-email', async (view) => {
 		User.setCookie(view, user)
 	}
 	//email свободен можно записать	
-	await User.sendup(db, user_id, view.visitor.client.host, email)
+	const sent = await User.sendup(db, user_id, view.visitor.client.host, email)
+	if (!sent) return view.ret('Вы зарегистрированы. Не удалось отправить письмо для подтверждения адреса. Запросите его позже в личном кабинете.')
+	const conf = await config('user')
+	if (!conf.autosentconfirm) return view.ret('Вы зарегистрированы.')
 	
 	return view.ret('Вы зарегистрированы. Вам отправлено письмо для подтверждения адреса.')
 })
