@@ -140,7 +140,7 @@ rest.addResponse('get-tables', async view => {
 		const {rows_source, name} = sources[i]
 	
 		const {descr, rows_table} = Dabudi.splitDescr(rows_source)
-		const {head_titles, rows_body} = Dabudi.splitHead(rows_table)
+		const {head: head_titles, rows_body} = Dabudi.splitHead(rows_table.map(row => row.slice()))
 
 		const indexes = {}
 		for (const i in head_titles) {

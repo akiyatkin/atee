@@ -96,7 +96,7 @@
 | Access.mcache, View.getStore, [Shop.cached](shop/Shop.js) | Ключ строится через JSON.stringify. У обычной позиции собственный toString при этом не вызывается. |
 
 В Shop в ключ Access попадает объект Db (`Db.toString()` возвращает `Db`), затем, если требуется, идентификатор или ник.
-В sitemap объект для getHeadings явно возвращает `seo headings`. В Shop цепочки group#required и prop#required
+В sitemap ключ getHeadings содержит root и массив адресов sitemap в порядке обхода. В Shop цепочки group#required и prop#required
 передают в required объекты группы и свойства. [Корзина](shop/cart/rest.cart.js)
 проверяет item#required внутри переменной без передачи позиции в required.
 

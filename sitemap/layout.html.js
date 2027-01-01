@@ -70,7 +70,7 @@ sitemap.HEAD = (head, env) => `
 			const data = await fetch(nexthead).then(res => res.json())
 			if (!data.canonical) data.canonical = location.href
 			for (const rule in data) rules[rule]?.(data[rule])
-			if (data.hidden && !data.robots) rules.robots('noindex,nofollow')
+			if (!data.robots) rules.robots(data.hidden ? 'noindex,nofollow' : 'all')
 			const event = new CustomEvent('crossing-sitemap-headready', {detail: env})
 			window.dispatchEvent(event)
 		})

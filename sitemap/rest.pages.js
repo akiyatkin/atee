@@ -1,3 +1,4 @@
+import nicked from "@atee/nicked"
 import Rest from "@atee/rest"
 import Access from "/-controller/Access.js"
 import fs from "fs/promises"
@@ -54,14 +55,10 @@ rest.addResponse('get-page-head', async (view) => {
 })
 rest.addResponse('get-page-sitemap', async (view) => {
 	const conf = await config('sitemap')
-	const data = {headings:[]}
-	if (!conf.pages) return data
-	const files = await getFiles(conf.pages)
-
-	if (!files.length) return data
-	data.headings.push({
-		title:'Страницы',
-		childs: files
-	})
-	return data
+	const headings = view.data.headings = {}
+	if (!conf.pages) return view.ret()
+	const items = await getFiles(conf.pages)
+	const title = 'Страницы'
+	if (Object.keys(items).length) headings[nicked(title)] = {title, items}
+	return view.ret()
 })

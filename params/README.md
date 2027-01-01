@@ -18,5 +18,5 @@ Google и имеет приоритет над src. По умолчанию ис
 - get-menu принимает name. Колонка Уровень определяет вложенность меню.
   Дочерние пункты находятся в childs.
 
-Для чтения заголовков используйте get-table. В текущей версии get-tables
-возвращает список без head_titles и с пустыми indexes.
+Маршрут get-tables возвращает list со всеми листами. Для каждого листа доступны
+name, descr, head_titles, indexes и rows_body как для XLSX, так и для Google Sheets.

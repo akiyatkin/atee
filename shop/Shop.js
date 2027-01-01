@@ -314,13 +314,6 @@ Shop.isInRootById = async (db, group_id) => {
 		if (group.group_nick == conf.root_nick) return true //Группа вложена или сама является корнем
 	})
 }
-Shop.isInRootByNick = async (db, group_nick) => {
-	const conf = await config('shop')
-	const group_id = await Shop.getGroupIdByNick(group_nick)
-	return Shop.isInRootById(db, group_id)	
-}
-
-
 Shop.getGroupById = Access.poke(async (db, group_id = false) => {
 	if (!group_id) return false
 	const group = await db.fetch(`

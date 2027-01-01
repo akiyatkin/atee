@@ -31,11 +31,9 @@ rest.addVariable('rule', async view => {
 })
 
 
-//const getHeadings = async ({source, visitor}) => {
-const getHeadings = Access.poke(async ({source, visitor}) => { //
-	console.time('getHeadings')
+const getHeadings = Access.poke(async ({sitemaps, visitor}) => {
 	const headings = {}
-	for (const sitemap of (source.sitemap || [])) {
+	for (const sitemap of sitemaps) {
 
 		const res = await loadJSON(sitemap, visitor).then(res => res.data).catch(e => console.log('head', href, e))
 		if (!res.headings) continue
@@ -49,14 +47,12 @@ const getHeadings = Access.poke(async ({source, visitor}) => { //
 			headings[nick].items = Object.assign({}, res.headings[nick].items, headings[nick].items, res.headings[nick].items)
 		}
 	}
-	console.timeEnd('getHeadings')
 	return headings
 })
-//}
 rest.addVariable('headings', async view => {
-	const source = await view.get('source')
-	const headings = await getHeadings({source, visitor: view.visitor, toString: () => 'seo headings'})
-	return headings
+	const { root, source } = await view.gets(['root', 'source'])
+	const sitemaps = source.sitemap || []
+	return getHeadings({sitemaps, visitor: view.visitor, toString: () => JSON.stringify([root, sitemaps])})
 })
 rest.addVariable('head', async view => {
 	const source = await view.get('source')
