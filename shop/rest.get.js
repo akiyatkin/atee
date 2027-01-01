@@ -46,6 +46,7 @@ rest.addResponse('get-filter-prop-more-search', async view => {
 	//const {from, join, where, sort, bind} = await Shop.getWhereByGroupId(db, group_id || false,[], false, true)
 	
 	let list = []
+	// Для значений обход дерева определяет состав первых 1000 строк без ORDER BY.
 	if (prop.type == 'value') {
 		list = await db.all(`
 			WITH RECURSIVE group_tree AS (
@@ -71,17 +72,10 @@ rest.addResponse('get-filter-prop-more-search', async view => {
 		
 	} else if (prop.type == 'number') {
 		list = await db.all(`
-			WITH RECURSIVE group_tree AS (
-				SELECT ${group_id} as group_id
-				UNION ALL
-				SELECT sg.group_id
-				FROM shop_groups sg, group_tree gt 
-				WHERE sg.parent_id = gt.group_id
-			)
 			SELECT distinct wn.number as nick
-			FROM group_tree gt, shop_itemgroups ig, sources_wnumbers wn
+			FROM shop_allitemgroups ig, sources_wnumbers wn
 			WHERE 
-				ig.group_id = gt.group_id
+				ig.group_id = ${group_id}
 				and wn.key_id = ig.key_id
 				and wn.entity_id = ${bind.brendart_prop_id}
 				and wn.prop_id = ${prop_id}
@@ -544,7 +538,9 @@ rest.addResponse('get-search-list', async (view) => {
 			...group.card_nicks
 		])
 
-		const list = await Shop.getModelsByItems(db, moditem_ids, partner, props, true)
+		const values = Object.create(null)
+		const list = await Shop.getModelsByItems(db, moditem_ids, partner, props, true, values)
+		if (list.length) data.values = values
 
 		const res = { list, pagination, modcount, countonpage }
 		Object.assign(data, res)
@@ -589,14 +585,13 @@ rest.addResponse('get-livemodels', async (view) => {
 	const root = await view.get('shoproot#required')
 	
 
-	const bind = await Shop.getBind(db)
 	const {from, join, where} = await Shop.getWhereByGroupIndexWinMod(db, root.group_id, [md.mget], md.hashs, partner)	
 
 	const countonpage = 12
 	
 	
 	const moditem_ids = await db.all(`
-		SELECT win.value_id, GROUP_CONCAT(win.key_id separator ',') as key_ids
+		SELECT win.value_id, GROUP_CONCAT(win.key_id separator ',') as key_ids, COUNT(*) OVER() AS modcount
 		FROM ${from.join(', ')} ${join.join(' ')}
 		WHERE ${where.join(' and ')}
 		GROUP BY win.value_id 
@@ -604,20 +599,14 @@ rest.addResponse('get-livemodels', async (view) => {
 		LIMIT ${countonpage}
 	`)
 	
-	const count = await db.col(`
-		SELECT count(distinct win.value_id)
-		FROM ${from.join(', ')} ${join.join(' ')}
-		WHERE ${where.join(' and ')}
-	`)
-
-	const group_ids = await db.colAll(`
+	const count = moditem_ids[0]?.modcount ?? 0
+	const group_ids = !count ? [] : await db.colAll(`
 		SELECT distinct g.group_id
 		FROM shop_itemgroups g, ${from.join(', ')} ${join.join(' ')}
 		WHERE ${where.join(' and ')}
 		and g.key_id = win.key_id
 	`)
 	
-	//const count = await Shop.getModcount(db, md, partner, root.group_nick)
 
 	const props = [
 		// 'brend',
@@ -632,7 +621,9 @@ rest.addResponse('get-livemodels', async (view) => {
 		'cena'
 	]
 		
-	const list = await Shop.getModelsByItems(db, moditem_ids, partner, props)
+	const values = Object.create(null)
+	const list = await Shop.getModelsByItems(db, moditem_ids, partner, props, false, values)
+	if (list.length) view.data.values = values
 
 	await Shop.prepareModelsPropsValuesGroups(db, view.data, list)
 

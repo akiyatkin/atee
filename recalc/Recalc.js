@@ -75,16 +75,22 @@ Recalc.addPublicate = func => handlers.push(func)
 Recalc.afterPublicate = func => afterPublication.push(func)
 Recalc.cancel = () => {
 	clearTimeout(timer)
+	timer = undefined
 	scheduled = 0
 }
 Recalc.deferredPublicate = callback => {
 	Recalc.cancel()
 	const delay = 30 * 60 * 1000
 	scheduled = Date.now() + delay
-	timer = setTimeout(() => {
+	const pending = setTimeout(async () => {
+		// Пока писатель в очереди, он может отменить или перенести эту публикацию.
+		await tail
+		if (timer !== pending) return
+		timer = undefined
 		scheduled = 0
 		callback().catch(error => console.error('Recalc.publicate', error))
 	}, delay)
+	timer = pending
 }
 
 // Подготовка и публикация идут под одной блокировкой, транзакция охватывает только публикацию.

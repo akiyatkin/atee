@@ -254,6 +254,8 @@ Shop.isSnapSamples = (snap, samples) => {
 	}
 }
 Shop.getValueByNick = Access.blink(async (db, value_nick) => {
+	// Числовой параметр заставляет MariaDB сравнивать все ники как числа.
+	if (typeof value_nick === 'number') value_nick = String(value_nick)
 	const value = await db.fetch(`
 		SELECT 
 			va.value_nick,
@@ -842,7 +844,7 @@ Shop.prepareModelsGroups = async (db, data, models) => { //basket.list, models.l
 	}
 }
 
-Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = false) => { //moditems_ids = [{value_id, key_ids}] props = ['brendart']
+Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = false, values = null) => { //moditems_ids = [{value_id, key_ids}] props = ['brendart']
 	if (!moditems_ids.length) return []
 	const bind = await Shop.getBind(db)
 	const key_id_to_model_id = {}
@@ -893,6 +895,7 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 			win.key_id, 
 			pr.prop_nick,
 			val.value_nick,
+			${values ? 'val.value_id, val.value_title,' : ''}
 			wnum.number,
 			wtxt.text
 
@@ -910,6 +913,12 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 		order by pr.ordain, wnum.multi_index, wval.multi_index, wtxt.multi_index
 	`))
 
+	// Для списка забираем справочник тем же JOIN, без отдельного запроса на каждый ник.
+	if (values) {
+		for (const {value_nick, value_title, value_id} of itemprops) {
+			if (value_nick != null) values[value_nick] ??= {value_nick, value_title, value_id}
+		}
+	}
 	const models = Object.groupBy(itemprops, row => key_id_to_model_id[row.key_id])
 
 	
