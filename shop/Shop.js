@@ -1092,15 +1092,7 @@ Shop.getModelsByItems = async (db, moditems_ids, partner, props = [], ordered = 
 }
 
 Shop.decorateModels = list => {
-	for (const model of list) {  //Для таблицы в карточке товара
-		for (const item of model.items) {
-			Object.defineProperty(item, 'toString', {
-				value: () => item.art ? item.brend[0] + '-' + item.art[0] : item.brendart[0],
-				enumerable: false, // ключевое свойство - не перечисляемое
-				writable: true,
-				configurable: true
-			})
-		}
+	for (const model of list) {
 		Object.defineProperty(model, 'toString', {
 			value: () => model.recap.brendmodel[0],
 			enumerable: false, // ключевое свойство - не перечисляемое

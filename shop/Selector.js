@@ -394,12 +394,6 @@ class Selector {
 	createItem (source) {
 		const ps = this
 		const item = {...source}
-		Object.defineProperty(item, 'toString', {
-			value: () => item.art ? item.brend[0] + '-' + item.art[0] : item.brendart[0],
-			enumerable: false, // ключевое свойство - не перечисляемое
-			writable: true,
-			configurable: true
-		})
 		const titem = new Proxy(item, {
 			get(item, prop_title) {
 				const prop_nick = ps.propsNickByTitle.get(prop_title)

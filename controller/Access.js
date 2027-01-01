@@ -3,7 +3,6 @@ import config from '@atee/config'
 
 import times from '/-controller/times.js'
 import Relate from '/-controller/Relate.js'
-import deepFreeze from '/-controller/deepFreeze.js'
 
 const CONF = await config('controller')
 
@@ -94,22 +93,14 @@ const Access = {
 }
 
 // Срок хранения отсчитывается от последнего обращения.
-function timedCache(name, ttl) {
+function timedCache(ttl) {
 	const wrap = func => {
 		const read = (...args) => {
-			if (CONF.checkpoke) {
-				for (const arg of args) {
-					if (arg !== null && typeof arg === 'object' && arg.toString === Object.prototype.toString) {
-						console.log('Access.' + name, 'нет своего toString()', arg)
-					}
-				}
-			}
 			const storage = read.storage
 			const key = args.join(':')
 			let entry = storage[key]
 			if (!entry) {
-				const value = func(...args)
-				const cache = name === 'poke' || CONF.checkpoke ? deepFreeze(value) : value
+				const cache = func(...args)
 				if (storage !== read.storage) return cache
 				entry = storage[key] = { cache }
 				if (cache instanceof Promise) cache.catch(() => {
@@ -130,8 +121,8 @@ function timedCache(name, ttl) {
 	return wrap
 }
 
-Access.blink = timedCache('blink', 10_000)
-Access.poke = timedCache('poke', 3_600_000)
-Access.wait = timedCache('wait', 86_400_000)
+Access.blink = timedCache(10_000)
+Access.poke = timedCache(3_600_000)
+Access.wait = timedCache(86_400_000)
 
 export default Access

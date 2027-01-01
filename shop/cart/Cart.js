@@ -5,7 +5,6 @@ import Mail from '@atee/mail'
 import nicked from '@atee/nicked'
 import config from '@atee/config'
 import crypto from 'node:crypto'
-import Access from "/-controller/Access.js"
 
 const Cart = {
 	fnv1a32: str => {
@@ -572,10 +571,6 @@ Cart.setStatus = async (db, order_id, status) => {
 
 
 Cart.basket = {}
-Cart.basket.createHashStore = Access.poke(async (db, item) => {
-	const {json_hash, hash, json_cost} = await Cart.basket.createHashJSON(db, item)
-	return json_hash
-})
 Cart.basket.createHashJSON = async (db, orig_item) => {
 	const item = {...orig_item}
 	for (const prop_nick in item) {
@@ -595,12 +590,6 @@ Cart.basket.json2item = async (db, pos) => {
 	try {
 		pos.item = JSON.parse(pos.json)
 		delete pos.json
-		Object.defineProperty(pos.item, 'toString', {
-			value: () => pos.item.art ? pos.item.brend[0] + '-' + pos.item.art[0] : pos.item.brendart[0],
-			enumerable: false, // ключевое свойство - не перечисляемое
-			writable: true,
-			configurable: true
-		})
 		for (const prop_nick in pos.item) {
 			const prop = await Shop.getPropByNick(db, prop_nick)	
 			if (prop.type == 'number') {
@@ -638,8 +627,7 @@ Cart.basket.get = async (db, {order_id, freeze}, partner) => { //Cart.getBasket
 			Object.assign(data.props, props)
 			//У изменённого в каталоге item будут другие value_title для art, model ... title нужно хранить в json или обрабатывать
 			if (item) {
-				//Кэш должен фомироваться с приведёнными number
-				const json_hash = await Cart.basket.createHashStore(db, item)
+				const {json_hash} = await Cart.basket.createHashJSON(db, item)
 				pos.changed = json_hash != pos.json_hash
 			} else {
 				pos.changed = true
@@ -689,8 +677,8 @@ Cart.basket.freeze = async (db, order_id, partner) => {
 			UPDATE shop_basket
 			SET json = :json, json_hash = :json_hash, json_cost = :json_cost
 			WHERE order_id = :order_id
-			and brendart_nick = :brendart_nick 
-		`, { json, json_cost, json_hash, order_id, brendart_nick: pos.brendart_nick })
+			and brendart_nick = :brendart_nick and art_nick = :art_nick
+		`, { json, json_cost, json_hash, order_id, brendart_nick: pos.brendart_nick, art_nick: pos.art_nick })
 	}
 	for (const pos of poss) { //brendart_nick, modification, count, item
 		if (pos.item) continue
