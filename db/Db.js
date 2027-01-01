@@ -38,35 +38,40 @@ const createPool = async () => {
 		// acquireTimeout и timeout убраны полностью
 	};
 
+	let pool
 	try {
-		// Создаем пул с безопасной конфигурацией
-		const finalConfig = {
+		pool = mysql.createPool({
 			...connectionConfig,
 			...poolConfig,
 			...CONF.config
-		};
-		const pool = mysql.createPool(finalConfig);
-
-		// Проверяем работоспособность через получение соединения
-		const db = await pool.getConnection();
-		try {
-			await db.query('SELECT 1');
-			console.log('Database pool ready, connectionLimit:', poolConfig.connectionLimit);
-		} finally {
-			db.release();
-		}
-		return pool;
-
+		})
 	} catch (error) {
-		console.error('Failed to create database pool:', error);
-		return false;
+		console.error('Failed to create database pool:', error)
+		return false
 	}
-   
+
+	// После временного отказа следующий запрос сможет получить соединение из того же пула.
+	try {
+		const db = await pool.getConnection()
+		try {
+			await db.query('SELECT 1')
+			console.log('Database pool ready, connectionLimit:', poolConfig.connectionLimit)
+		} finally {
+			db.release()
+		}
+	} catch (error) {
+		console.error('Initial database connection check failed:', error)
+	}
+	return pool
 }
 const pool = await createPool()
-process.on('SIGINT', async () => {
-	console.log('pool.end')
-	await pool.end()
+process.once('SIGINT', async () => {
+	try {
+		if (pool) await pool.end()
+	} catch (error) {
+		console.error('Failed to close database pool:', error)
+		process.exit(1)
+	}
 	process.exit(0)
 })
 export class Db {
@@ -185,27 +190,12 @@ export class Db {
 		return true;
 	}
 
-	// Универсальный метод выполнения запросов
-	static allstmt = {}
 	async executeQuery(sql, values = null) {
-		try {
-			if (values && (values?.length || Object.keys(values).length)) {
-				//if (!Db.allstmt[sql]) console.log('Db.allstmt', Object.values(Db.allstmt).length, sql)
-				Db.allstmt[sql] = values
-				return await this.pool.execute(sql, values);
-			} else {
-				return await this.pool.query(sql);
-			}
-		} catch (error) {
-			// console.error('Error executeQuery', {
-			//     sql: sql.substring(0, 200) + (sql.length > 200 ? '...' : ''),
-			//     values: values,
-			//     error: error.message
-			// })
-			throw error
+		if (values && (values.length || Object.keys(values).length)) {
+			return this.pool.execute(sql, values)
 		}
+		return this.pool.query(sql)
 	}
-
 
 	// SELECT методы
 	async fetch(sql, values = null) {
@@ -284,16 +274,8 @@ export class Db {
 		return result.changedRows || result.affectedRows;
 	}
 
-	// Метод для безопасного завершения
-	async destroy() {
-		if (this.transdeep > 0) {
-			console.warn(`Destroying Db instance with active transaction (level: ${this.transdeep})`);
-			await this.back();
-		}
-		this.release();
-	}
-
-
+	// Для совместимости. Пул общий, выделенное соединение освобождает withConnection.
+	async destroy() {}
 
 	async estimate(tables) {
 		// const tables = [
