@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
 import nicked from '@atee/nicked'
 import cproc from "@atee/cproc"
 import config from '@atee/config'
@@ -14,28 +15,27 @@ await fs.mkdir(dir, { recursive: true }).catch(e => null)
 const Drive = {
 	cacheRows: (gid, range, sheet = '', eternal) => {
 		const store = Access.relate(Drive)
-		const name = sheet + gid
+		const name = JSON.stringify(['rows', gid, sheet, range])
 		if (eternal == 'nocache') store.clear(name)
-		return store.once(name, () => cproc(Drive, sheet + gid, async () => {
+		const reuse = !!eternal && eternal != 'nocache'
+		return store.once(name, () => cproc(Drive, name, async () => {
+			const hash = createHash('sha256').update(name).digest('hex')
+			const cachesrc = dir + 'rows-' + hash + '.json'
+			if (reuse && await fs.lstat(cachesrc).catch(() => false)) return cachesrc
 
-			const cachename = nicked(gid + '-' + range + '-' + sheet)
-			const cachesrc = dir + cachename + '.json'
-
-			if (eternal != 'nocache') {
-				if (eternal && await fs.lstat(cachesrc).catch(r => false)) {
-					return cachesrc
-				}
-			}
-			const easySheets = await Drive.getEasy(gid)			
-			const rows = await easySheets.getRange(range, {sheet}).catch(e => {
-				console.log('Drive', gid, sheet, range, e.code)
-				return []
-			})
+			const easySheets = await Drive.getEasy(gid)
+			const rows = await easySheets.getRange(range, {sheet})
 			if (!rows) return false
-			console.log('Запись на диск writeFile ' + cachesrc)
-			await fs.writeFile(cachesrc, JSON.stringify(rows))
+			const tmp = dir + randomUUID() + '.tmp'
+			try {
+				await fs.writeFile(tmp, JSON.stringify(rows))
+				await fs.rename(tmp, cachesrc)
+			} catch (error) {
+				await fs.unlink(tmp).catch(() => {})
+				throw error
+			}
 			return cachesrc
-		}))
+		}, reuse))
 	},
 	getEasy: async (gid) => {
 		const conf = await config('drive')
@@ -57,7 +57,7 @@ const Drive = {
 		const gapi = google.drive({ version: 'v3', auth })
 		return gapi
 	},
-	cacheLists: (gid) => Access.relate(Drive).once(gid, () => cproc(Drive, gid, async () => {
+	cacheLists: (gid) => Access.relate(Drive).once('lists:' + gid, () => cproc(Drive, 'lists:' + gid, async () => {
 		const cachename = nicked(gid)
 		const cachesrc = dir + cachename + '.json'
 
