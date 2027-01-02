@@ -163,7 +163,8 @@ rest.addAction('set-known', ['admin','checkrecalc'], async view => {
 })
 const checkSourcesAll = async (db, visitor) => {
 	const list = await Sources.getSources(db)
-	await Promise.all(list.map(source => Sources.check(db, source, visitor)))
+	// При ошибке записи в очереди не должно оставаться незавершённых проверок.
+	for (const source of list) await Sources.check(db, source, visitor)
 }
 rest.addAction('set-sources-check', ['admin','checkrecalc'], async view => { //setaccess нужен, только после индексации
 	const db = await view.get('db')
