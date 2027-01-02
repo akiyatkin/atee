@@ -512,7 +512,7 @@ Sources.check = async (db, source, visitor) => {
 		source.date_msource = res.data.date_msource / 1000
 		source.date_mtime = Math.round(Math.max(source.date_msource, source.date_mrest, 0))
 	}
-	Sources.calcSource(source)
+	Sources.calcSource(source, res.data?.changed === true)
 	await Sources.setSource(db, `
 		${source.check_error ? '' : `date_mtime = FROM_UNIXTIME(:date_mtime),
 		date_mrest = FROM_UNIXTIME(:date_mrest), date_msource = FROM_UNIXTIME(:date_msource),`}
@@ -1082,32 +1082,32 @@ Sources.getSources = async (db, hashs = []) => {
 	}
 	return list
 }
-Sources.calcSource = source => {
+Sources.calcSource = (source, changed = false) => {
 	
 	source.error = [source.check_error && 'Проверка: ' + source.check_error, source.load_error].filter(Boolean).join(' · ')
 	source.file = conf.dir + source.source_title + '.js'
-	source.status = Sources.calcStatus(source)
-	source.need = Sources.calcNeed(source)
-	source.class = Sources.calcClass(source)
+	source.status = Sources.calcStatus(source, changed)
+	source.need = Sources.calcNeed(source, changed)
+	source.class = Sources.calcClass(source, changed)
 }
-Sources.calcNeed = (source) => { 
+Sources.calcNeed = (source, changed = false) => {
 	if (!source.renovate) return false
 	if (source.date_start) return false
 	if (source.check_error) return false
-	if (!source.load_valid) return true
+	if (changed || !source.load_valid) return true
 	if (!source.date_mtime) return true
 	if (!source.date_load) return true
 	if (source.date_load < source.date_mtime) return true
 	return false
 }
-Sources.calcClass = (source) => {
+Sources.calcClass = (source, changed = false) => {
 	if (source.error) return 'error'
 	if (source.date_start) return 'load'
-	if (source.need && source.date_load < source.date_mtime) return 'need'
+	if (source.need && (changed || source.date_load < source.date_mtime)) return 'need'
 	if (source.news) return 'news'
 	return 'ok'
 }
-Sources.calcStatus = (source) => { //Будет загрузка или нет
+Sources.calcStatus = (source, changed = false) => { //Будет загрузка или нет
 	if (source.date_start) return 'Идёт загрузка'
 	if (source.error) return 'Есть ошибка'
 	
@@ -1116,8 +1116,8 @@ Sources.calcStatus = (source) => { //Будет загрузка или нет
 
 	if (!source.date_load && source.renovate) return 'Не загружался'
 	if (!source.date_load && !source.renovate) return 'Не загружался, актуализация запрещена'
-	if (source.date_load < source.date_mtime && source.renovate) return 'Есть изменения'
-	if (source.date_load < source.date_mtime && !source.renovate) return 'Есть изменения, актуализация запрещена'
+	if ((changed || source.date_load < source.date_mtime) && source.renovate) return 'Есть изменения'
+	if ((changed || source.date_load < source.date_mtime) && !source.renovate) return 'Есть изменения, актуализация запрещена'
 	
 	//return 'Текущие данные из источника актуальны'
 	if (source.news) return `Новые колонки`

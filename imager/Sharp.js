@@ -90,6 +90,7 @@ Sharp.processImage = async (inputPath, outputPath, opt) => {
 
 		console.log(outputPath)
 	} catch (error) {
+		if (opt.throwOnError) throw error
 		console.error('Ошибка при обработке изображения:', inputPath, error);
 	}
 }
