@@ -557,7 +557,8 @@ rest.addResponse('get-search-list', async (view) => {
 			const condition = await Shop.getWhereByGroupIndexWin(db, group.group_id, [withoutcostget], md.hashs, partner, 'sources_wnumbers')
 			const prop = await Shop.getPropByNick(db, 'cena')
 			if (!prop) return {max:0, min:0}
-			return Shop.getNumberRange(db, view.visitor, condition, prop.prop_id)
+			const prop_id = await Shop.getNumberPropId(db, prop, partner)
+			return Shop.getNumberRange(db, view.visitor, condition, prop_id)
 		})();
 
 		Shop.reduce(data.groups, ['group_title','category', 'filter_nicks'])

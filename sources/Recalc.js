@@ -16,6 +16,7 @@ Publication.getDates = db => db.fetch(`
 	FROM sources_settings
 `).then(dates => dates || {})
 
+const unfinished = dates => Boolean(dates.date_recalc_start && !dates.date_recalc_finish)
 const interrupted = db => db.col('SELECT 1 FROM sources_sources WHERE date_start IS NOT NULL LIMIT 1')
 const begin = (db, publish) => db.exec(`
 	INSERT INTO sources_settings (date_recalc_finish, date_recalc_publicate)
@@ -46,7 +47,7 @@ Publication.recalc = (change, publish = false, save) => Recalc.run(async db => {
 	if (publish) Recalc.cancel()
 	await change(db)
 	// Частичная правка не исправляет последствия предыдущего сбоя.
-	if (!dates.date_recalc_start || dates.date_recalc_finish || change === Sources.recalcAllChanges) await prepared(db)
+	if (!unfinished(dates) || change === Sources.recalcAllChanges) await prepared(db)
 	if (publish) defer()
 	else Access.setAccessTime()
 	return true
@@ -75,7 +76,7 @@ const publicate = async prepare => {
 Publication.publicate = () => publicate(async db => {
 	if (await interrupted(db)) throw Error('Есть незавершённая загрузка')
 	const dates = await Publication.getDates(db)
-	if (dates.date_recalc_start && !dates.date_recalc_finish) {
+	if (unfinished(dates)) {
 		await prepare(db, Sources.reloadInterrupted, true)
 	} else {
 		await db.exec('INSERT INTO sources_settings (date_recalc_publicate) VALUES (NULL) ON DUPLICATE KEY UPDATE date_recalc_publicate=NULL')
@@ -110,7 +111,7 @@ Publication.checkShutdown = async (reload, notify) => {
 	try {
 		await publicate(async db => {
 			const dates = await Publication.getDates(db)
-			const all = Boolean(dates.date_recalc_start && !dates.date_recalc_finish)
+			const all = unfinished(dates)
 			if (!all && !await interrupted(db)) {
 				if (dates.date_recalc_start && !dates.date_recalc_publicate) defer()
 				return false

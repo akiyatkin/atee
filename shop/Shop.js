@@ -1704,6 +1704,12 @@ Shop.getmd = async (db, origm, query = '', hashs = []) => {
 	return md
 }
 
+Shop.getNumberPropId = async (db, prop, partner) => {
+	if (prop.prop_nick != 'cena' || !partner?.cost_nick) return prop.prop_id
+	const cost = await Shop.getPropByNick(db, partner.cost_nick)
+	return cost?.prop_id || prop.prop_id
+}
+
 Shop.getNumberRange = (db, visitor, {from, join, where}, prop_id) => {
 	const sql = `SELECT max(win.number) as max, min(win.number) as min
 		FROM ${from.join(', ')} ${join.join(' ')}
@@ -1715,7 +1721,7 @@ Shop.getNumberRange = (db, visitor, {from, join, where}, prop_id) => {
 Shop.getFilterConf = async (db, prop_nick, group, md, partner, visitor) => {
 
 	const prop = await Shop.getPropByNick(db, prop_nick)
-	const prop_id = prop.prop_id
+	const prop_id = await Shop.getNumberPropId(db, prop, partner)
 	const group_id = group.group_id
 	if (!~['value','number'].indexOf(prop.type)) return false
 	if (!~['more','column','secondary'].indexOf(prop.known)) return false
@@ -2023,24 +2029,15 @@ Shop.addWhereSamples = async (db, from, join, where, samples, hashs, partner, em
 					)
 				`)
 			} else if (prop.type == 'number') {
-				if (prop_nick == 'cena' && !~['empty','any'].indexOf(sample[prop_nick])) {
-					const {prop_id} = partner?.cost_nick ? await Shop.getPropByNick(db, partner?.cost_nick) : prop  //Подмена цены
-					join.push(`
-						LEFT JOIN sources_wnumbers da${i} ON (
-							da${i}.entity_id = win.entity_id 
-							and da${i}.key_id = win.key_id 
-							and da${i}.prop_id = ${prop_id || prop.prop_id}
-						)
-					`)
-				} else {
-					join.push(`
-						LEFT JOIN sources_wnumbers da${i} ON (
-							da${i}.entity_id = win.entity_id 
-							and da${i}.key_id = win.key_id 
-							and da${i}.prop_id = ${prop.prop_id || 0}
-						)
-					`)
-				}
+				const prop_id = ['empty','any'].includes(sample[prop_nick])
+					? prop.prop_id : await Shop.getNumberPropId(db, prop, partner)
+				join.push(`
+					LEFT JOIN sources_wnumbers da${i} ON (
+						da${i}.entity_id = win.entity_id
+						and da${i}.key_id = win.key_id
+						and da${i}.prop_id = ${prop_id || 0}
+					)
+				`)
 			} else if (prop.type == 'text') {
 				join.push(`
 					LEFT JOIN sources_wtexts da${i} ON (
