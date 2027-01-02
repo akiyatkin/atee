@@ -27,26 +27,9 @@ Recalc.duringWork = async callback => {
 	}
 }
 
-// Блокировка и все запросы писателя используют одно соединение.
-const exclusive = async callback => {
-	const db = await new Db().connect()
-	return db.withConnection(async locked => {
-		const name = "CONCAT('recalc:', DATABASE())"
-		if (await locked.col('SELECT GET_LOCK('+name+',10)') !== 1) throw Error('Пересчёт уже выполняется')
-		try {
-			return await callback(locked)
-		} finally {
-			try {
-				await locked.col('SELECT RELEASE_LOCK('+name+')')
-			} catch {
-				locked.pool.destroy()
-			}
-		}
-	})
-}
-
+// Один процесс Node.js на базу. Соединение закрепляем только на время транзакции.
 Recalc.run = callback => Recalc.duringWork(() => {
-	const job = tail.then(() => exclusive(callback))
+	const job = tail.then(async () => callback(await new Db().connect()))
 	tail = job.catch(() => {})
 	return job
 })
@@ -93,7 +76,7 @@ Recalc.deferredPublicate = callback => {
 	timer = pending
 }
 
-// Подготовка и публикация идут под одной блокировкой, транзакция охватывает только публикацию.
+// Подготовка и публикация идут одной задачей очереди, транзакция охватывает только публикацию.
 Recalc.publicate = (prepare, finish) => Recalc.run(async db => {
 	if (await prepare?.(db) === false) return false
 	Recalc.cancel()

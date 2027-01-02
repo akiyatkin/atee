@@ -311,7 +311,7 @@ Sources.setSource = async (db, set, source) => {
 		WHERE source_id = :source_id
 	`, source)
 }
-// Под блокировкой Recalc на соединении владельца.
+// В очереди Recalc.
 // Сохранённая отметка занимает книгу до COMMIT, в том числе при повторном падении.
 Sources.reloadInterrupted = async (db, unfinishedRecalc) => {
 	const ids = await db.colAll(`

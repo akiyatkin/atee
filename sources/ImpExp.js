@@ -65,8 +65,9 @@ ImpExp.read = async (view, tables) => {
 	return dump
 }
 
-// На соединении владельца блокировки. Имена таблиц отобраны в read.
+// На соединении транзакции вызывающего кода. Имена таблиц отобраны в read.
 ImpExp.import = async (db, dump) => {
+	if (!db.inTransaction) throw Error('Для импорта нужна транзакция')
 	const conn = db.pool
 	try {
 		await conn.query('SET FOREIGN_KEY_CHECKS = 0')
